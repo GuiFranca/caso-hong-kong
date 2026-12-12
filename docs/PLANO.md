@@ -97,6 +97,20 @@ Cada etapa termina com build ok, testes do núcleo passando, teste automático c
 | 7 | Publicar e testar | **Só com sua autorização**: deploy (Vercel ou Cloudflare Pages), teste em celulares reais (Android + iPhone, Wi-Fi e 4G) | 20–21/12 |
 | — | Folga para correções | | 22/12 |
 
+## Andamento (12/12)
+
+- [x] Etapa 0 — repositório `GuiFranca/caso-hong-kong`; núcleo em `src/app/core` com os 28 testes originais.
+- [x] Extensões do núcleo (+10 testes): anfitrião observador, remover jogador, histórico de acusações, visão pública da mesa, fim por tempo (Perito ou anfitrião), baralho próprio de 90 Meios + 90 Pistas.
+- [x] Etapa 1 — Angular + 2 celulares conectados.
+- [x] Etapa 2 — lobby com código, QR, convite, lista ao vivo, remover jogador, modo jogador/observador, opções.
+- [x] Etapa 3 — núcleo ligado: sorteio no anfitrião, cada jogador recebe só a própria visão.
+- [x] Etapa 4 — tela do jogador: papel com "segure para ver", escolha do crime, mesa pública.
+- [x] Etapa 5 — Perito (segredos + destacar crime + encerrar), acusação, chute da Testemunha, fim, nova rodada.
+- [x] Etapa 6 — reconexão (token por sala, ping/pong, volta do bloqueio de tela) e restauração do anfitrião.
+- [ ] Etapa 7 — publicar (aguardando autorização) e testar em celulares reais.
+
+Teste automático cobrindo 2 a 6: `npm run e2e`.
+
 ## 7. Testes
 
 - Núcleo: os 28 testes do zip + novos casos que surgirem (Vitest).

@@ -15,14 +15,31 @@ npm install
 npm start                       # http://localhost:4200
 ```
 
-### Teste com dois "celulares" sem internet
-
-O servidor público de sinalização do PeerJS pode ser trocado por um local com `?signal=host:porta`:
+## Testes
 
 ```bash
-node e2e/signal-server.cjs      # sinalização em 127.0.0.1:9000
-npx ng serve --port 4300
-node e2e/step1.cjs              # anfitrião + jogador em contextos separados do Chromium
+npm run test:core               # núcleo (sorteio, visões, acusação, sala): tipos + 38 testes
 ```
+
+Partida completa com vários "celulares" (contextos separados do Chromium). O servidor público de sinalização
+do PeerJS pode ser trocado por um local com `?signal=host:porta`:
+
+```bash
+npm run signal                  # sinalização em 127.0.0.1:9000
+npx ng serve --port 4300
+npm run e2e                     # anfitrião + 5 jogadores, recarregamentos, observador
+```
+
+## Estrutura
+
+- `src/app/core/` — núcleo em TypeScript puro (regras, sala, protocolo, baralho em `cartas.json`).
+- `src/app/net/` — transporte PeerJS (anfitrião e jogador, com reconexão).
+- `src/app/state/` — serviços com signals: `HostRoomService` (a sala no celular do anfitrião) e `PlayerSessionService`.
+- `src/app/ui/`, `src/app/pages/` — telas.
+
+## Publicação
+
+Site estático (`dist/caso-hong-kong/browser`). `vercel.json` (Vercel) e `public/_redirects` (Cloudflare Pages)
+mandam qualquer rota para `index.html`.
 
 Este projeto não é afiliado à editora do jogo.

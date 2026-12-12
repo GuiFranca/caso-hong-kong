@@ -23,7 +23,6 @@ export class PlayerTransport<In, Out> {
 
   constructor(
     readonly code: string,
-    readonly clientId: string,
     private ev: PlayerTransportEvents<In>,
   ) {}
 
@@ -70,7 +69,6 @@ export class PlayerTransport<In, Out> {
     const conn = this.peer.connect(PEER_PREFIX + this.code, {
       reliable: true,
       serialization: 'json',
-      metadata: { clientId: this.clientId },
     });
     this.conn = conn;
     const timeout = setTimeout(() => {
@@ -103,6 +101,22 @@ export class PlayerTransport<In, Out> {
       this.retryTimer = undefined;
       this.reconnectNow();
     }, delay);
+  }
+
+  /** Derruba a conexão atual e disca de novo (usado quando o anfitrião para de responder). */
+  forceReconnect(): void {
+    if (this.destroyed) return;
+    const old = this.conn;
+    this.conn = undefined;
+    old?.close();
+    this.ev.onStatus('retrying');
+    clearTimeout(this.retryTimer);
+    this.retryTimer = undefined;
+    this.reconnectNow();
+  }
+
+  get connected(): boolean {
+    return !!this.conn?.open;
   }
 
   send(msg: Out): boolean {

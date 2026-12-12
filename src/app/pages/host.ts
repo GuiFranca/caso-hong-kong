@@ -1,64 +1,204 @@
-import { Component, OnDestroy, OnInit, signal } from '@angular/core';
-import { HostStatus, HostTransport } from '../net/host-transport';
-import { randomCode } from '../net/config';
+import { Component, HostListener, OnDestroy, OnInit, computed, inject, signal } from '@angular/core';
+import { Router } from '@angular/router';
+import { HostRoomService } from '../state/host-room';
+import { END_REASON, WINNER_TEXT } from '../state/labels';
+import { QrComponent } from '../ui/qr';
+import { TableComponent } from '../ui/table';
+import { PlayerGameComponent } from '../ui/player-game';
 import { ScreenAwake } from '../util/wake-lock';
+import { joinUrl, shareInvite } from '../util/share';
+import { PlayerId, Solution } from '../core/types';
+import { PROTOCOL_VERSION } from '../core/protocol';
 
-type Msg = { t: 'ping'; n: number } | { t: 'pong'; n: number } | { t: 'hello'; name: string };
+const STATUS_TEXT = {
+  starting: 'Abrindo a sala…',
+  online: 'Sala aberta',
+  reconnecting: 'Reconectando ao servidor…',
+  error: 'Erro de conexão',
+} as const;
 
 @Component({
   selector: 'app-host',
+  imports: [QrComponent, TableComponent, PlayerGameComponent],
   template: `
-    <main class="wrap">
-      <h1>Sala <span class="code" data-testid="room-code">{{ code() }}</span></h1>
-      <p data-testid="host-status">Status: {{ status() }}</p>
-      <ul data-testid="clients">
-        @for (c of clients(); track c.id) {
-          <li>{{ c.name }} — {{ c.pings }} pings</li>
+    @if (svc.room(); as room) {
+      <main class="wrap">
+        <header class="row">
+          <div class="grow">
+            <p class="muted small">Sala</p>
+            <p class="code-sm" data-testid="room-code">{{ room.roomCode }}</p>
+          </div>
+          <span class="pill" data-testid="host-status">
+            <span class="dot" [class.on]="svc.status() === 'online'" [class.off]="svc.status() !== 'online'"></span>
+            {{ statusText() }}
+          </span>
+        </header>
+
+        @if (svc.error(); as e) { <p class="banner error" (click)="svc.error.set(null)">{{ e }}</p> }
+
+        @if (svc.running()) {
+          @if (room.hostPlays) {
+            <nav class="tabs">
+              <button [class.active]="tab() === 'me'" (click)="tab.set('me')" data-testid="tab-me">Eu</button>
+              <button [class.active]="tab() === 'table'" (click)="tab.set('table')" data-testid="tab-table">Mesa</button>
+            </nav>
+          }
+          @if (room.hostPlays && tab() === 'me' && svc.myView(); as v) {
+            <app-player-game [view]="v" (choose)="choose($event)" (accuse)="accuse($event)"
+              (guess)="guess($event)" (endTimeUp)="svc.play({ v: 1, type: 'end-time-up' })" />
+          } @else if (svc.tableView(); as t) {
+            <p class="banner">{{ phaseText() }}</p>
+            <section class="row wrap-row">
+              @for (p of room.lobby; track p.id) {
+                @if (inGame(p.id)) {
+                  <span class="pill"><span class="dot" [class.on]="room.connected.includes(p.id)" [class.off]="!room.connected.includes(p.id)"></span>{{ p.name }}</span>
+                }
+              }
+            </section>
+            <app-table [seats]="t.table" [accusations]="t.accusations" />
+            <button class="danger" (click)="endGame()">Encerrar: tempo esgotado</button>
+          }
+        } @else {
+          @if (svc.tableView(); as t) {
+            <section class="card end" data-testid="round-result">
+              <h2>{{ winnerText() }}</h2>
+              <p>{{ endText() }}</p>
+            </section>
+            <details>
+              <summary>Ver a mesa da rodada</summary>
+              <app-table [seats]="t.table" [roles]="t.allRoles" [solution]="t.solution" [accusations]="t.accusations" />
+            </details>
+          }
+
+          <section class="card invite">
+            <app-qr [url]="url()" />
+            <p class="code" data-testid="invite-code">{{ room.roomCode }}</p>
+            <button (click)="share()">{{ shareLabel() }}</button>
+          </section>
+
+          <section class="card">
+            <div class="row"><h2 class="grow">Jogadores</h2><span class="pill" data-testid="ready-count">{{ svc.readyPlayers().length }} conectados</span></div>
+            @if (!room.lobby.length) { <p class="muted small">Ninguém entrou ainda. Mostre o QR ou o código.</p> }
+            <ul class="players" data-testid="lobby-list">
+              @for (p of room.lobby; track p.id) {
+                <li class="row">
+                  <span class="dot" [class.on]="room.connected.includes(p.id)" [class.off]="!room.connected.includes(p.id)"></span>
+                  <span class="grow">{{ p.name }} @if (p.id === room.hostId) {<span class="muted small">(você)</span>}</span>
+                  @if (p.id !== room.hostId) {
+                    <button class="ghost small" (click)="remove(p.id, p.name)" [attr.aria-label]="'Remover ' + p.name">Remover</button>
+                  }
+                </li>
+              }
+            </ul>
+          </section>
+
+          <section class="card">
+            <h2>Opções</h2>
+            <label class="switch"><input type="checkbox" [checked]="room.hostPlays" (change)="svc.setHostPlays(!room.hostPlays)" data-testid="host-plays" />
+              <span>Eu também jogo neste celular</span></label>
+            <label class="switch"><input type="checkbox" [checked]="room.config.useAccomplice" [disabled]="!svc.canUseAccomplice()"
+              (change)="svc.setOptions(!room.config.useAccomplice, room.config.useWitness)" data-testid="opt-accomplice" />
+              <span>Cúmplice</span></label>
+            <label class="switch"><input type="checkbox" [checked]="room.config.useWitness" [disabled]="!svc.canUseAccomplice() || !room.config.useAccomplice"
+              (change)="svc.setOptions(room.config.useAccomplice, !room.config.useWitness)" data-testid="opt-witness" />
+              <span>Testemunha</span></label>
+            @if (!svc.canUseAccomplice()) { <p class="muted small">Cúmplice e Testemunha a partir de 6 jogadores.</p> }
+          </section>
+
+          <button class="primary big" [disabled]="!svc.canStart()" (click)="start()" data-testid="start">
+            {{ svc.game() ? 'Nova rodada' : 'Sortear papéis e cartas' }} ({{ svc.readyPlayers().length }} jogadores)
+          </button>
+          @if (svc.readyPlayers().length < 4) { <p class="muted small center">São precisos pelo menos 4 jogadores conectados.</p> }
+
+          <button class="ghost small" (click)="closeRoom()">Fechar a sala</button>
         }
-      </ul>
-      <button (click)="pingAll()">Ping todos</button>
-    </main>
+
+        <p class="muted small center">Mantenha esta tela aberta: este celular é o servidor da partida.</p>
+      </main>
+    }
+  `,
+  styles: `
+    .code-sm{font-family:ui-monospace,Menlo,monospace;font-size:1.4rem;font-weight:800;letter-spacing:.15em}
+    .invite{align-items:center}
+    .players{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:4px}
+    .players li{min-height:40px}
+    .big{min-height:56px;font-size:1.1rem}
+    .center{text-align:center}
+    details summary{cursor:pointer;color:var(--muted);padding:8px 0}
+    .end h2{font-family:Georgia,serif}
   `,
 })
 export class HostPage implements OnInit, OnDestroy {
-  code = signal(randomCode());
-  status = signal<HostStatus>('starting');
-  clients = signal<{ id: string; name: string; pings: number }[]>([]);
-  private t?: HostTransport<Msg, Msg>;
+  svc = inject(HostRoomService);
+  private router = inject(Router);
   private awake = new ScreenAwake();
-  private n = 0;
+  tab = signal<'me' | 'table'>('me');
+  shareLabel = signal('Compartilhar convite');
+  url = computed(() => joinUrl(this.svc.code()));
+  statusText = computed(() => STATUS_TEXT[this.svc.status()]);
+  winnerText = computed(() => {
+    const w = this.svc.game()?.winner;
+    return w ? WINNER_TEXT[w] : '';
+  });
+  endText = computed(() => END_REASON[this.svc.game()?.endReason ?? ''] ?? '');
+  phaseText = computed(() => {
+    switch (this.svc.game()?.phase) {
+      case 'crime': return 'Todos de olhos fechados: o Assassino está escolhendo o crime.';
+      case 'investigation': return 'Investigação em andamento.';
+      case 'witness-guess': return 'O Assassino foi pego e tenta achar a Testemunha.';
+      default: return '';
+    }
+  });
 
   ngOnInit() {
+    if (!this.svc.resume()) {
+      void this.router.navigate(['/']);
+      return;
+    }
     void this.awake.enable();
-    this.start();
-  }
-
-  private start() {
-    this.t = new HostTransport<Msg, Msg>(this.code(), {
-      onStatus: (s, d) => {
-        if (s === 'error' && d === 'unavailable-id') {
-          this.t?.destroy();
-          this.code.set(randomCode());
-          return this.start();
-        }
-        this.status.set(s);
-      },
-      onOpen: (id) => this.clients.update((cs) => (cs.some((c) => c.id === id) ? cs : [...cs, { id, name: '…', pings: 0 }])),
-      onMessage: (id, m) => {
-        if (m.t === 'hello') this.clients.update((cs) => cs.map((c) => (c.id === id ? { ...c, name: m.name } : c)));
-        if (m.t === 'pong') this.clients.update((cs) => cs.map((c) => (c.id === id ? { ...c, pings: c.pings + 1 } : c)));
-      },
-      onClose: (id) => this.clients.update((cs) => cs.filter((c) => c.id !== id)),
-    });
-    this.t.start();
-  }
-
-  pingAll() {
-    this.t?.broadcast({ t: 'ping', n: ++this.n });
   }
 
   ngOnDestroy() {
-    this.t?.destroy();
     this.awake.disable();
+  }
+
+  @HostListener('window:beforeunload', ['$event'])
+  warnLeave(e: BeforeUnloadEvent) {
+    if (this.svc.running()) e.preventDefault();
+  }
+
+  inGame(id: PlayerId) {
+    return !!this.svc.game()?.roles[id];
+  }
+
+  start() {
+    this.svc.start();
+    this.tab.set('me');
+  }
+  remove(id: PlayerId, name: string) {
+    if (confirm(`Remover ${name} da sala?`)) this.svc.remove(id);
+  }
+  endGame() {
+    if (confirm('Encerrar a partida? Ninguém resolveu o crime e o Assassino vence.')) this.svc.endTimeUp();
+  }
+  closeRoom() {
+    if (!confirm('Fechar a sala? Todos serão desconectados.')) return;
+    this.svc.close();
+    void this.router.navigate(['/']);
+  }
+  async share() {
+    const r = await shareInvite(this.svc.code());
+    if (r === 'copied') this.shareLabel.set('Link copiado!');
+    else if (r === 'failed') this.shareLabel.set(this.url());
+  }
+
+  choose(solution: Solution) {
+    this.svc.play({ v: PROTOCOL_VERSION, type: 'choose-solution', solution });
+  }
+  accuse(a: { targetId: PlayerId; pick: Solution }) {
+    this.svc.play({ v: PROTOCOL_VERSION, type: 'accuse', targetId: a.targetId, pick: a.pick });
+  }
+  guess(id: PlayerId) {
+    this.svc.play({ v: PROTOCOL_VERSION, type: 'guess-witness', guessId: id });
   }
 }

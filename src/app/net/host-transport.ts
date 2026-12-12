@@ -5,16 +5,16 @@ export type HostStatus = 'starting' | 'online' | 'reconnecting' | 'error';
 
 export interface HostTransportEvents<In> {
   onStatus(status: HostStatus, detail?: string): void;
-  /** Conexão aberta. `clientId` é o id estável do aparelho (vem no metadata). */
-  onOpen(clientId: string): void;
-  onMessage(clientId: string, msg: In): void;
-  onClose(clientId: string): void;
+  /** Conexão aberta. `connId` identifica esta conexão (o id de peer do aparelho nesta aba). */
+  onOpen(connId: string): void;
+  onMessage(connId: string, msg: In): void;
+  onClose(connId: string): void;
 }
 
 /**
  * O celular do anfitrião vira o "servidor": registra o id `PEER_PREFIX + código`
  * no servidor de sinalização e aceita DataConnections dos jogadores.
- * Cada aparelho tem no máximo uma conexão ativa (a mais recente vence).
+ * Quem é quem (jogador, token) fica com a camada de cima; aqui é só conexão.
  */
 export class HostTransport<In, Out> {
   private peer?: Peer;
@@ -52,7 +52,7 @@ export class HostTransport<In, Out> {
   }
 
   private accept(conn: DataConnection): void {
-    const clientId = String((conn.metadata as { clientId?: string } | undefined)?.clientId ?? conn.peer);
+    const clientId = conn.peer;
     conn.on('open', () => {
       const old = this.conns.get(clientId);
       if (old && old !== conn) old.close();
