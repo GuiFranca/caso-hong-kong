@@ -7,7 +7,7 @@
     "build": "ng build",
     "watch": "ng build --watch --configuration development",
     "test": "ng test",
-    "test:core": "vitest run --config vitest.core.config.ts"
+    "test:core": "tsc -p tsconfig.core.json && vitest run --config vitest.core.config.ts"
   },
   "private": true,
   "packageManager": "npm@10.9.9",

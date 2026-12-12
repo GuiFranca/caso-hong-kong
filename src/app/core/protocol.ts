@@ -15,6 +15,8 @@ export type ClientMessage =
   | { v: 1; type: 'accuse'; targetId: PlayerId; pick: Solution }
   /** Só o Assassino, na fase "witness-guess". */
   | { v: 1; type: 'guess-witness'; guessId: PlayerId }
+  /** Só o Perito: ninguém acertou até o fim da 3ª rodada. */
+  | { v: 1; type: 'end-time-up' }
   | { v: 1; type: 'ping' };
 
 // ---------- Host -> Jogador ----------
@@ -38,6 +40,8 @@ export type HostMessage =
   | { v: 1; type: 'accusation'; accuserId: PlayerId; targetId: PlayerId; pick: Solution; correct: boolean }
   | { v: 1; type: 'error'; code: string; message: string }
   | { v: 1; type: 'rejected'; reason: RejectReason }
+  /** O anfitrião removeu este jogador da sala; o token deixa de valer. */
+  | { v: 1; type: 'kicked' }
   | { v: 1; type: 'pong' };
 
 export function isClientMessage(x: unknown): x is ClientMessage {
@@ -58,6 +62,7 @@ export function isClientMessage(x: unknown): x is ClientMessage {
     }
     case 'guess-witness':
       return typeof (x as { guessId?: unknown }).guessId === 'string';
+    case 'end-time-up':
     case 'ping':
       return true;
     default:

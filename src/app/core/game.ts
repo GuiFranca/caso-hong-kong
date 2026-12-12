@@ -1,5 +1,5 @@
 import {
-  Card, Deck, GameConfig, GameState, Hand, LobbyPlayer, PlayerId, PlayerView, PublicSeat, Role, Solution,
+  Card, Deck, GameConfig, GameState, Hand, LobbyPlayer, PlayerId, PlayerView, PublicSeat, PublicView, Role, Solution,
 } from './types';
 import { Rng, shuffle } from './rng';
 
@@ -94,6 +94,7 @@ export function drawGame(players: LobbyPlayer[], config: GameConfig, deck: Deck,
     hands,
     solution: null,
     badgesUsed: [],
+    accusations: [],
     winner: null,
     endReason: null,
   };
@@ -143,14 +144,15 @@ export function accuse(
   const correct =
     state.roles[targetId] === 'murderer' && pick.meansId === sol.meansId && pick.clueId === sol.clueId;
   const badgesUsed = [...state.badgesUsed, accuserId];
+  const accusations = [...(state.accusations ?? []), { accuserId, targetId, pick: { ...pick }, correct }];
 
-  if (!correct) return { state: { ...state, badgesUsed }, correct };
+  if (!correct) return { state: { ...state, badgesUsed, accusations }, correct };
 
   if (state.config.useWitness) {
-    return { state: { ...state, badgesUsed, phase: 'witness-guess' }, correct };
+    return { state: { ...state, badgesUsed, accusations, phase: 'witness-guess' }, correct };
   }
   return {
-    state: { ...state, badgesUsed, phase: 'ended', winner: 'investigators', endReason: 'murderer-caught' },
+    state: { ...state, badgesUsed, accusations, phase: 'ended', winner: 'investigators', endReason: 'murderer-caught' },
     correct,
   };
 }
@@ -170,6 +172,7 @@ export function guessWitness(state: GameState, murdererId: PlayerId, guessId: Pl
 
 /** O Perito encerra a partida se ninguém acertou até o fim da 3ª rodada. */
 export function endWithoutSolve(state: GameState): GameState {
+  if (state.phase === 'ended') throw new GameRuleError('wrong-phase', 'A partida já terminou.');
   return { ...state, phase: 'ended', winner: 'murderer', endReason: 'time-up' };
 }
 
@@ -179,21 +182,14 @@ export function viewFor(state: GameState, playerId: PlayerId): PlayerView {
   if (!role) throw new GameRuleError('unknown-player', 'Jogador fora da partida.');
   const byId = new Map(state.players.map(p => [p.id, p] as const));
 
-  const table: PublicSeat[] = state.players.map(p => ({
-    id: p.id,
-    name: p.name,
-    isForensic: state.roles[p.id] === 'forensic',
-    badgeUsed: state.badgesUsed.includes(p.id),
-    hand: state.hands[p.id] ?? null,
-  }));
-
   const view: PlayerView = {
     you: playerId,
     role,
     phase: state.phase,
-    table,
+    table: publicTable(state),
     canAccuse:
       state.phase === 'investigation' && role !== 'forensic' && !state.badgesUsed.includes(playerId),
+    accusations: (state.accusations ?? []).slice(),
     winner: state.winner,
     endReason: state.endReason,
   };
@@ -214,6 +210,32 @@ export function viewFor(state: GameState, playerId: PlayerId): PlayerView {
     );
   }
   return view;
+}
+
+function publicTable(state: GameState): PublicSeat[] {
+  return state.players.map(p => ({
+    id: p.id,
+    name: p.name,
+    isForensic: state.roles[p.id] === 'forensic',
+    badgeUsed: state.badgesUsed.includes(p.id),
+    hand: state.hands[p.id] ?? null,
+  }));
+}
+
+/** Visão de quem não joga (anfitrião observador): mesa e acusações; papéis e solução só no fim. */
+export function publicView(state: GameState): PublicView {
+  const v: PublicView = {
+    phase: state.phase,
+    table: publicTable(state),
+    accusations: (state.accusations ?? []).slice(),
+    winner: state.winner,
+    endReason: state.endReason,
+  };
+  if (state.phase === 'ended') {
+    v.allRoles = { ...state.roles };
+    v.solution = state.solution;
+  }
+  return v;
 }
 
 export function cardName(state: GameState, id: string): string | undefined {

@@ -50,6 +50,14 @@ export type Phase = 'crime' | 'investigation' | 'witness-guess' | 'ended';
 
 export type Winner = 'investigators' | 'murderer';
 
+/** Acusações são públicas na mesa (todo mundo vê quem acusou quem e com quais cartas). */
+export interface AccusationRecord {
+  accuserId: PlayerId;
+  targetId: PlayerId;
+  pick: Solution;
+  correct: boolean;
+}
+
 export interface GameState {
   phase: Phase;
   players: LobbyPlayer[];
@@ -60,6 +68,8 @@ export interface GameState {
   solution: Solution | null;
   /** Quem já usou o crachá (1 acusação por jogador). */
   badgesUsed: PlayerId[];
+  /** Histórico público das acusações, na ordem em que aconteceram. */
+  accusations: AccusationRecord[];
   winner: Winner | null;
   endReason: string | null;
 }
@@ -88,6 +98,18 @@ export interface PlayerView {
   /** Perito, Assassino e Cúmplice conhecem a solução depois da escolha. */
   solution?: Solution | null;
   canAccuse: boolean;
+  accusations: AccusationRecord[];
   winner: Winner | null;
   endReason: string | null;
+}
+
+/** O que qualquer pessoa na mesa pode ver (tela do anfitrião observador). Papéis e solução só no fim. */
+export interface PublicView {
+  phase: Phase;
+  table: PublicSeat[];
+  accusations: AccusationRecord[];
+  winner: Winner | null;
+  endReason: string | null;
+  allRoles?: Record<PlayerId, Role>;
+  solution?: Solution | null;
 }

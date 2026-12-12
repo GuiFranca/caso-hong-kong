@@ -4,7 +4,7 @@
  */
 import { Deck, GameConfig, GameState, LobbyPlayer, PlayerId } from './types';
 import { ClientMessage, HostMessage, LobbyEntry, PROTOCOL_VERSION } from './protocol';
-import { accuse, chooseSolution, drawGame, GameRuleError, guessWitness, viewFor } from './game';
+import { accuse, chooseSolution, drawGame, endWithoutSolve, GameRuleError, guessWitness, viewFor } from './game';
 import { Rng } from './rng';
 
 export interface Outgoing {
@@ -15,6 +15,11 @@ export interface Outgoing {
 export interface RoomState {
   roomCode: string;
   hostId: PlayerId;
+  /** Dados do anfitrião, guardados mesmo no modo observador para ele poder voltar a jogar. */
+  host: LobbyPlayer;
+  hostToken: string;
+  /** false = anfitrião observador (hub): não entra no lobby nem no sorteio. */
+  hostPlays: boolean;
   /** Jogadores na sala, na ordem de entrada. */
   lobby: LobbyPlayer[];
   /** token -> playerId; é o que permite voltar depois de recarregar a página. */
@@ -24,13 +29,16 @@ export interface RoomState {
   game: GameState | null;
 }
 
-export function createRoom(roomCode: string, host: LobbyPlayer, hostToken: string): RoomState {
+export function createRoom(roomCode: string, host: LobbyPlayer, hostToken: string, hostPlays = true): RoomState {
   return {
     roomCode,
     hostId: host.id,
-    lobby: [host],
-    tokens: { [hostToken]: host.id },
-    connected: [host.id],
+    host,
+    hostToken,
+    hostPlays,
+    lobby: hostPlays ? [host] : [],
+    tokens: hostPlays ? { [hostToken]: host.id } : {},
+    connected: hostPlays ? [host.id] : [],
     config: { useAccomplice: false, useWitness: false },
     game: null,
   };
@@ -105,6 +113,64 @@ export function setConfig(room: RoomState, config: GameConfig): { room: RoomStat
   return { room: next, out: [{ to: 'all', msg: lobbyMsg(next) }] };
 }
 
+function gameRunning(room: RoomState): boolean {
+  return !!room.game && room.game.phase !== 'ended';
+}
+
+/** Liga ou desliga o anfitrião como jogador. Só fora de partida. */
+export function setHostPlays(room: RoomState, plays: boolean): { room: RoomState; out: Outgoing[] } {
+  if (gameRunning(room)) throw new GameRuleError('game-in-progress', 'Termine a partida antes de mudar o modo.');
+  if (plays === room.hostPlays) return { room, out: [] };
+  const h = room.host;
+  let next: RoomState;
+  if (plays) {
+    if (room.lobby.some(p => p.name.toLocaleLowerCase('pt-BR') === h.name.toLocaleLowerCase('pt-BR'))) {
+      throw new GameRuleError('name-taken', 'Já há um jogador com o nome do anfitrião.');
+    }
+    next = {
+      ...room,
+      hostPlays: true,
+      lobby: [h, ...room.lobby],
+      tokens: { ...room.tokens, [room.hostToken]: h.id },
+      connected: [h.id, ...room.connected],
+    };
+  } else {
+    const tokens = { ...room.tokens };
+    delete tokens[room.hostToken];
+    next = {
+      ...room,
+      hostPlays: false,
+      lobby: room.lobby.filter(p => p.id !== h.id),
+      tokens,
+      connected: room.connected.filter(id => id !== h.id),
+    };
+  }
+  return { room: next, out: [{ to: 'all', msg: lobbyMsg(next) }] };
+}
+
+/** Tira um jogador da sala (lobby ou entre partidas). O token dele deixa de valer. */
+export function removePlayer(room: RoomState, id: PlayerId): { room: RoomState; out: Outgoing[] } {
+  if (id === room.hostId) throw new GameRuleError('cannot-remove-host', 'O anfitrião não pode ser removido.');
+  if (gameRunning(room) && room.game!.roles[id]) {
+    throw new GameRuleError('game-in-progress', 'Esse jogador está na partida em andamento.');
+  }
+  const tokens = Object.fromEntries(Object.entries(room.tokens).filter(([, pid]) => pid !== id));
+  const next: RoomState = {
+    ...room,
+    lobby: room.lobby.filter(p => p.id !== id),
+    connected: room.connected.filter(x => x !== id),
+    tokens,
+  };
+  return { room: next, out: [{ to: id, msg: { v: 1, type: 'kicked' } }, { to: 'all', msg: lobbyMsg(next) }] };
+}
+
+/** O anfitrião encerra a partida por tempo esgotado (o Assassino vence). */
+export function hostEndGame(room: RoomState): { room: RoomState; out: Outgoing[] } {
+  if (!room.game) throw new GameRuleError('no-game', 'Nenhuma partida em andamento.');
+  const next = { ...room, game: endWithoutSolve(room.game) };
+  return { room: next, out: viewsForAll(next) };
+}
+
 /** Só o host chama. Joga com quem está conectado agora. */
 export function startGame(room: RoomState, deck: Deck, rng: Rng): { room: RoomState; out: Outgoing[] } {
   const players = room.lobby.filter(p => room.connected.includes(p.id));
@@ -144,6 +210,13 @@ export function handleGameMessage(
         const next = { ...room, game };
         return { room: next, out: viewsForAll(next) };
       }
+      case 'end-time-up': {
+        if (room.game.roles[from] !== 'forensic') {
+          throw new GameRuleError('not-forensic', 'Só o Perito encerra a partida.');
+        }
+        const next = { ...room, game: endWithoutSolve(room.game) };
+        return { room: next, out: viewsForAll(next) };
+      }
       default:
         return { room, out: [errorTo(from, 'bad-message', 'Mensagem fora de hora.')] };
     }
@@ -167,7 +240,12 @@ export function restoreRoom(raw: string | null, maxAgeMs = 6 * 60 * 60 * 1000): 
   try {
     const data = JSON.parse(raw) as { version: number; savedAt: number; room: RoomState };
     if (data.version !== 1 || Date.now() - data.savedAt > maxAgeMs) return null;
-    return { ...data.room, connected: [data.room.hostId] };
+    const r = data.room;
+    // Salas salvas antes do modo observador: o anfitrião jogava.
+    const hostPlays = r.hostPlays ?? true;
+    const host = r.host ?? r.lobby.find(p => p.id === r.hostId) ?? { id: r.hostId, name: 'Anfitrião' };
+    const hostToken = r.hostToken ?? Object.keys(r.tokens).find(t => r.tokens[t] === r.hostId) ?? '';
+    return { ...r, host, hostToken, hostPlays, connected: hostPlays ? [r.hostId] : [] };
   } catch {
     return null;
   }
