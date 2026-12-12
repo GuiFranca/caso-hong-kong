@@ -28,6 +28,7 @@ do PeerJS pode ser trocado por um local com `?signal=host:porta`:
 npm run signal                  # sinalização em 127.0.0.1:9000
 npx ng serve --port 4300
 npm run e2e                     # anfitrião + 5 jogadores, recarregamentos, observador com 13
+SIGNAL=public npm run e2e       # o mesmo, pelo servidor público do PeerJS (como em produção)
 ```
 
 ## Estrutura

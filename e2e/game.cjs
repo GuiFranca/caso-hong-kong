@@ -2,7 +2,8 @@
 // com sinalização PeerJS local (node e2e/signal-server.cjs) e o app em BASE.
 const { chromium } = require('playwright');
 const BASE = process.env.BASE ?? 'http://localhost:4300';
-const Q = '?signal=127.0.0.1:9000';
+// SIGNAL=public usa o servidor público do PeerJS (0.peerjs.com), como em produção.
+const Q = process.env.SIGNAL === 'public' ? '' : '?signal=127.0.0.1:9000';
 const T = 20000;
 
 const log = (...a) => console.log('·', ...a);

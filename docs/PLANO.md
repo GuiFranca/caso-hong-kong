@@ -120,7 +120,7 @@ Cada etapa termina com build ok, testes do núcleo passando, teste automático c
 - [x] Mudança de escopo: só papéis (+11 testes no núcleo; e2e refeito, inclusive 13 jogadores com observador).
 - [ ] Etapa 7 — publicar na Vercel (autorizado) e testar em celulares reais.
 
-Teste automático cobrindo 2 a 6: `npm run e2e`.
+Teste automático cobrindo 2 a 6: `npm run e2e` (também passou pelo servidor público do PeerJS com `SIGNAL=public`).
 
 ## 7. Testes
 
