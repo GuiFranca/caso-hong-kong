@@ -16,7 +16,7 @@ import { ROLE_NAME } from '../state/labels';
             } @else if (s.isForensic) {
               <span class="pill role" data-role="forensic">Perito Forense</span>
             }
-            @if (!s.isForensic) {
+            @if (s.hand) {
               <span class="pill" [title]="s.badgeUsed ? 'Já acusou' : 'Ainda pode acusar'">{{ s.badgeUsed ? 'já acusou' : 'pode acusar' }}</span>
             }
           </header>
@@ -31,7 +31,7 @@ import { ROLE_NAME } from '../state/labels';
                 <span class="c clue" [class.sol]="c.id === solution()?.clueId">{{ c.name }}</span>
               }
             </div>
-          } @else {
+          } @else if (s.isForensic) {
             <p class="muted small">Conduz a investigação com as peças de cena.</p>
           }
         </article>

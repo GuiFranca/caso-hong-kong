@@ -15,6 +15,12 @@ import { KEYS } from './storage';
 
 export const DECK = deckFromNames(baralho);
 
+/**
+ * v1: o app sorteia só os papéis. Cartas de Meio e Pista, o crime e as acusações ficam na mesa física.
+ * O núcleo continua sabendo distribuir cartas (withCards: true) para uma versão futura.
+ */
+export const WITH_CARDS = false;
+
 /** Sem notícia de um jogador por este tempo, a conexão é considerada morta. */
 const PEER_TIMEOUT_MS = 20_000;
 
@@ -110,8 +116,9 @@ export class HostRoomService {
     this.apply((r) => {
       // Abaixo de 6 o Cúmplice e a Testemunha saem sozinhos, em vez de travar o sorteio.
       const n = r.lobby.filter((p) => r.connected.includes(p.id)).length;
+      const base: GameConfig = { ...r.config, withCards: WITH_CARDS };
       const cfg: GameConfig =
-        n < MIN_PLAYERS_FOR_ACCOMPLICE ? { ...r.config, useAccomplice: false, useWitness: false } : r.config;
+        n < MIN_PLAYERS_FOR_ACCOMPLICE ? { ...base, useAccomplice: false, useWitness: false } : base;
       return startGame({ ...r, config: cfg }, DECK, cryptoRng());
     });
   }

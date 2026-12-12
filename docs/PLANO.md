@@ -9,6 +9,16 @@ Base de código: o núcleo TypeScript do `deception-app.zip` (28 testes). A etap
 
 Substituir o baralho de papéis e o sorteio das cartas na mesa. Cada pessoa usa o próprio celular. O celular do anfitrião sorteia e distribui; os outros recebem só o que podem ver. Não há backend: o app é estático e a comunicação é direta entre celulares (WebRTC).
 
+## Mudança de escopo (12/12)
+
+**A v1 sorteia só os papéis.** As cartas de Meio e Pista, a escolha do crime pelo Assassino e as acusações continuam no jogo físico, na mesa. O app:
+- sorteia os papéis (inclusive o Perito), com Cúmplice e Testemunha opcionais a partir de 6 e sem limite de jogadores (acima de 12, só mais investigadores);
+- mostra a cada um, segurando o dedo, o que o papel permite ver: Cúmplice vê o Assassino (e vice-versa), Testemunha vê os dois sem saber quem é quem, Perito vê todos;
+- deixa o Perito público na mesa;
+- encerra a rodada (Perito ou anfitrião) revelando os papéis a todos, sem declarar vencedor — o resultado é decidido na mesa.
+
+O núcleo continua sabendo distribuir cartas, escolher crime e acusar (`withCards: true`), com testes, para uma versão futura; o app usa `WITH_CARDS = false`. Itens abaixo que falam de cartas, crime e acusação no app ficam para depois da v1.
+
 ## 2. Escopo da v1
 
 **Dentro**
@@ -107,7 +117,8 @@ Cada etapa termina com build ok, testes do núcleo passando, teste automático c
 - [x] Etapa 4 — tela do jogador: papel com "segure para ver", escolha do crime, mesa pública.
 - [x] Etapa 5 — Perito (segredos + destacar crime + encerrar), acusação, chute da Testemunha, fim, nova rodada.
 - [x] Etapa 6 — reconexão (token por sala, ping/pong, volta do bloqueio de tela) e restauração do anfitrião.
-- [ ] Etapa 7 — publicar (aguardando autorização) e testar em celulares reais.
+- [x] Mudança de escopo: só papéis (+11 testes no núcleo; e2e refeito, inclusive 13 jogadores com observador).
+- [ ] Etapa 7 — publicar na Vercel (autorizado) e testar em celulares reais.
 
 Teste automático cobrindo 2 a 6: `npm run e2e`.
 

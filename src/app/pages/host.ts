@@ -56,7 +56,7 @@ const STATUS_TEXT = {
               }
             </section>
             <app-table [seats]="t.table" [accusations]="t.accusations" />
-            <button class="danger" (click)="endGame()">Encerrar: tempo esgotado</button>
+            <button class="danger" (click)="endGame()" data-testid="host-end">Encerrar a rodada e revelar papéis</button>
           }
         } @else {
           @if (svc.tableView(); as t) {
@@ -64,8 +64,8 @@ const STATUS_TEXT = {
               <h2>{{ winnerText() }}</h2>
               <p>{{ endText() }}</p>
             </section>
-            <details>
-              <summary>Ver a mesa da rodada</summary>
+            <details open>
+              <summary>Papéis da rodada</summary>
               <app-table [seats]="t.table" [roles]="t.allRoles" [solution]="t.solution" [accusations]="t.accusations" />
             </details>
           }
@@ -106,7 +106,7 @@ const STATUS_TEXT = {
           </section>
 
           <button class="primary big" [disabled]="!svc.canStart()" (click)="start()" data-testid="start">
-            {{ svc.game() ? 'Nova rodada' : 'Sortear papéis e cartas' }} ({{ svc.readyPlayers().length }} jogadores)
+            {{ svc.game() ? 'Nova rodada' : 'Sortear papéis' }} ({{ svc.readyPlayers().length }} jogadores)
           </button>
           @if (svc.readyPlayers().length < 4) { <p class="muted small center">São precisos pelo menos 4 jogadores conectados.</p> }
 
@@ -138,13 +138,13 @@ export class HostPage implements OnInit, OnDestroy {
   statusText = computed(() => STATUS_TEXT[this.svc.status()]);
   winnerText = computed(() => {
     const w = this.svc.game()?.winner;
-    return w ? WINNER_TEXT[w] : '';
+    return w ? WINNER_TEXT[w] : 'Rodada encerrada';
   });
   endText = computed(() => END_REASON[this.svc.game()?.endReason ?? ''] ?? '');
   phaseText = computed(() => {
     switch (this.svc.game()?.phase) {
       case 'crime': return 'Todos de olhos fechados: o Assassino está escolhendo o crime.';
-      case 'investigation': return 'Investigação em andamento.';
+      case 'investigation': return 'Rodada em andamento. Meio, Pista, crime e acusações ficam na mesa.';
       case 'witness-guess': return 'O Assassino foi pego e tenta achar a Testemunha.';
       default: return '';
     }
@@ -179,7 +179,7 @@ export class HostPage implements OnInit, OnDestroy {
     if (confirm(`Remover ${name} da sala?`)) this.svc.remove(id);
   }
   endGame() {
-    if (confirm('Encerrar a partida? Ninguém resolveu o crime e o Assassino vence.')) this.svc.endTimeUp();
+    if (confirm('Encerrar a rodada e revelar os papéis para todos?')) this.svc.endTimeUp();
   }
   closeRoom() {
     if (!confirm('Fechar a sala? Todos serão desconectados.')) return;

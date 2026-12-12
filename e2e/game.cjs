@@ -93,64 +93,40 @@ async function fullGame(browser) {
   const forensic = byRole['Perito Forense'][0];
   const investigators = byRole['Investigador'];
 
-  // Antes do crime: todos esperam, menos o Assassino.
-  await investigators[0].getByTestId('waiting-crime').waitFor({ timeout: T });
-
-  // O Assassino escolhe 1 Meio e 1 Pista.
-  const choose = murderer.getByTestId('choose-crime');
-  await choose.waitFor({ timeout: T });
-  const meansBtn = choose.locator('button.pick.means').first();
-  const clueBtn = choose.locator('button.pick.clue').first();
-  const meansName = (await meansBtn.textContent()).trim();
-  const clueName = (await clueBtn.textContent()).trim();
-  await meansBtn.click();
-  await clueBtn.click();
-  await choose.getByText('Confirmar o crime').click();
-  log('crime:', nameOf.get(murderer), meansName, '+', clueName);
+  // Só papéis: nenhuma carta, escolha de crime ou acusação no app.
+  for (const p of players) {
+    assert((await p.locator('.c, [data-testid=choose-crime], [data-testid=open-accuse]').count()) === 0, `sem cartas/crime/acusação (${p.label})`);
+  }
+  if (investigators.includes(host) === false) await investigators[0].getByTestId('round-running').waitFor({ timeout: T });
+  log('sem cartas no app');
 
   // Visões secretas.
-  await investigators[0].getByTestId('open-accuse').waitFor({ timeout: T });
   const acc = await peek(accomplice);
   assert(acc.lines.some((l) => l.includes(`O Assassino é ${nameOf.get(murderer)}`)), 'Cúmplice vê o Assassino');
-  assert(acc.lines.some((l) => l.includes(meansName) && l.includes(clueName)), 'Cúmplice vê o crime');
+  const mur = await peek(murderer);
+  assert(mur.lines.some((l) => l.includes(nameOf.get(accomplice))), 'Assassino vê o Cúmplice');
   const wit = await peek(witness);
   const sus = wit.lines.join(' ');
   assert(sus.includes(nameOf.get(murderer)) && sus.includes(nameOf.get(accomplice)), 'Testemunha vê os dois suspeitos');
   assert(!/Assassino é|Cúmplice:/.test(sus), 'Testemunha não sabe quem é quem');
+  assert(!acc.lines.join(' ').includes('escolhendo o crime'), 'sem aviso de crime no app');
   const per = await peek(forensic);
-  assert(per.lines.some((l) => l.includes(`Assassino: ${nameOf.get(murderer)}`)), 'Perito vê o Assassino');
-  assert(per.lines.some((l) => l.includes(meansName)), 'Perito vê o crime');
-  const inv = await peek(investigators[0]);
-  assert(inv.lines.length === 0, 'Investigador não vê segredos');
+  assert(!per.lines.join(' ').includes('escolhendo o crime'), 'Perito sem aviso de crime no app');
+  for (const [r, p] of [['Assassino', murderer], ['Cúmplice', accomplice], ['Testemunha', witness]]) {
+    assert(per.lines.some((l) => l.includes(`${r}: ${nameOf.get(p)}`)), `Perito vê ${r}`);
+  }
+  for (const i of investigators) assert((await peek(i)).lines.length === 0, 'Investigador não vê segredos');
+  // O Perito é público na mesa.
+  const other = investigators.find((p) => p !== host) ?? players[0];
+  await other.getByTestId('table').getByText('Perito Forense').waitFor({ timeout: T });
   log('visões por papel ok');
 
-  // A mesa é pública: as cartas do Assassino aparecem para o investigador.
-  await investigators[0].getByTestId('table').getByText(meansName, { exact: true }).waitFor({ timeout: T });
-
-  // Acusação errada: investigador 0 acusa a Testemunha.
-  async function accuse(page, targetName, pickMeans, pickClue) {
-    await page.getByTestId('open-accuse').click();
-    const sheet = page.getByTestId('accuse-sheet');
-    await sheet.getByRole('button', { name: targetName, exact: true }).click();
-    if (pickMeans) await sheet.locator('button.pick.means', { hasText: pickMeans }).click();
-    else await sheet.locator('button.pick.means').first().click();
-    if (pickClue) await sheet.locator('button.pick.clue', { hasText: pickClue }).click();
-    else await sheet.locator('button.pick.clue').first().click();
-    await sheet.getByText('Confirmar acusação').click();
-  }
-  await accuse(investigators[0], nameOf.get(witness));
-  const someoneElse = players.find((p) => p !== investigators[0]) ?? players[0];
-  await someoneElse.getByTestId('accusations').getByText('errou').waitFor({ timeout: T });
-  log('acusação errada registrada para todos');
-
-  // Jogador recarrega: mesma mão, mesmo papel.
-  const reloader = investigators[1];
-  const handBefore = await reloader.getByTestId('table').textContent();
+  // Jogador recarrega: mesmo papel.
+  const reloader = players.find((p) => p !== forensic);
+  const roleBefore = (await peek(reloader)).role;
   await reloader.reload();
-  const again = await peek(reloader);
-  assert(again.role === 'Investigador', 'papel mantido após recarregar');
-  assert((await reloader.getByTestId('table').textContent()) === handBefore, 'mesa igual após recarregar');
-  log('jogador recarregou e voltou com a mesma mão');
+  assert((await peek(reloader)).role === roleBefore, 'papel mantido após recarregar');
+  log('jogador recarregou e voltou com o mesmo papel');
 
   // Anfitrião recarrega: sala restaurada, jogadores reconectam.
   const hostWasRole = (await peek(host)).role;
@@ -158,47 +134,49 @@ async function fullGame(browser) {
   await host.getByTestId('host-status').filter({ hasText: 'Sala aberta' }).waitFor({ timeout: 40000 });
   assert((await host.getByTestId('room-code').textContent()).trim() === code, 'mesmo código após recarregar');
   assert((await peek(host)).role === hostWasRole, 'papel do anfitrião mantido');
-  // Um jogador volta a ficar "Conectado" e consegue agir.
   for (const p of players) {
     await p.getByTestId('player-status').filter({ hasText: 'Conectado' }).waitFor({ timeout: 40000 });
   }
   log('anfitrião recarregou; sala restaurada e jogadores reconectados');
 
-  // Acusação certa (investigador 1) → fase da Testemunha → Assassino erra → investigadores vencem.
-  const solver = investigators[1];
-  await accuse(solver, nameOf.get(murderer), meansName, clueName);
-  const guessBox = murderer.getByTestId('guess-witness');
-  await guessBox.waitFor({ timeout: T });
-  const wrongGuess = investigators[0] === murderer ? investigators[1] : investigators[0];
-  await guessBox.getByRole('button', { name: nameOf.get(wrongGuess), exact: true }).click();
-  for (const p of players) await p.getByTestId('game-over').getByText('Os investigadores venceram').waitFor({ timeout: T });
-  log('fim: investigadores venceram');
+  // O Perito encerra a rodada: todos veem os papéis revelados.
+  if (forensic === host) await host.getByTestId('tab-me').click();
+  await forensic.getByTestId('end-time-up').click();
+  for (const p of players) {
+    if (p === forensic) continue;
+    const over = p.getByTestId('game-over');
+    await over.getByText('Rodada encerrada').waitFor({ timeout: T });
+    await p.locator('.role[data-role=murderer]').filter({ hasText: 'Assassino' }).waitFor({ timeout: T });
+  }
+  log('rodada encerrada pelo Perito; papéis revelados para todos');
 
-  await host.getByTestId('round-result').waitFor({ timeout: T }).catch(async () => {
-    // Anfitrião jogador vê a tela de fim na aba "Eu"; o resultado da rodada aparece fora da partida.
-  });
   await host.getByTestId('start').filter({ hasText: 'Nova rodada' }).waitFor({ timeout: T });
   await host.getByTestId('start').click();
   for (const p of all) await p.getByTestId('hold-reveal').waitFor({ timeout: T });
   log('nova rodada sorteada');
 
-  await browser.contexts().forEach(() => {});
-  for (const p of [host, ...players]) await p.context().close();
+  for (const p of all) await p.context().close();
 }
 
 async function observerGame(browser) {
   const { host, code } = await createRoom(browser, { plays: false });
-  const players = await joinPlayers(browser, code, ['G1', 'G2', 'G3', 'G4']);
-  await host.getByTestId('ready-count').filter({ hasText: '4 conectados' }).waitFor({ timeout: T });
+  const names = Array.from({ length: 13 }, (_, i) => `G${i + 1}`);
+  const players = await joinPlayers(browser, code, names);
+  await host.getByTestId('ready-count').filter({ hasText: '13 conectados' }).waitFor({ timeout: T });
   await host.getByTestId('start').click();
   await host.getByTestId('table').waitFor({ timeout: T });
   const roles = [];
   for (const p of players) roles.push((await peek(p)).role);
-  assert(roles.filter((r) => r === 'Perito Forense').length === 1 && roles.includes('Assassino'), 'papéis só entre os 4 jogadores');
-  const hostText = await host.locator('main').textContent();
-  assert(!/Assassino:|Cúmplice:|data-role="murderer"/.test(hostText), 'hub não mostra segredos');
+  const count = (r) => roles.filter((x) => x === r).length;
+  assert(count('Perito Forense') === 1 && count('Assassino') === 1 && count('Investigador') === 11, '13 jogadores: Perito, Assassino e 11 investigadores');
   assert((await host.locator('.role[data-role=murderer]').count()) === 0, 'hub não marca o Assassino');
-  log('observador: anfitrião fora do sorteio, mesa sem segredos');
+  assert(!/Assassino/.test(await host.locator('main').textContent()), 'hub não mostra o Assassino');
+  log('observador com 13 jogadores: anfitrião fora do sorteio, mesa sem segredos');
+
+  await host.getByTestId('host-end').click();
+  await host.getByTestId('round-result').getByText('Rodada encerrada').waitFor({ timeout: T });
+  await host.locator('.role[data-role=murderer]').waitFor({ timeout: T });
+  log('hub encerrou a rodada e revelou os papéis');
   for (const p of [host, ...players]) await p.context().close();
 }
 

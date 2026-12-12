@@ -31,7 +31,7 @@ export function validateSetup(players: LobbyPlayer[], config: GameConfig, deck: 
   if (n < MIN_PLAYERS) {
     throw new GameRuleError('too-few-players', `São precisos pelo menos ${MIN_PLAYERS} jogadores.`);
   }
-  const max = maxPlayersForDeck(deck, per);
+  const max = usesCards(config) ? maxPlayersForDeck(deck, per) : Infinity;
   if (n > max) {
     throw new GameRuleError('deck-too-small', `O baralho só comporta ${max} jogadores com ${per}+${per} cartas.`);
   }
@@ -73,21 +73,24 @@ export function drawGame(players: LobbyPlayer[], config: GameConfig, deck: Deck,
     roles[p.id] = i < specials.length ? specials[i] : 'investigator';
   });
 
-  const means = shuffle(deck.means, rng);
-  const clues = shuffle(deck.clues, rng);
   const hands: Record<PlayerId, Hand> = {};
-  // Distribui na ordem da sala, não na ordem do sorteio, para a posição na mesa não revelar nada.
-  players
-    .filter(p => p.id !== forensic.id)
-    .forEach((p, i) => {
-      hands[p.id] = {
-        means: means.slice(i * per, (i + 1) * per),
-        clues: clues.slice(i * per, (i + 1) * per),
-      };
-    });
+  if (usesCards(config)) {
+    const means = shuffle(deck.means, rng);
+    const clues = shuffle(deck.clues, rng);
+    // Distribui na ordem da sala, não na ordem do sorteio, para a posição na mesa não revelar nada.
+    players
+      .filter(p => p.id !== forensic.id)
+      .forEach((p, i) => {
+        hands[p.id] = {
+          means: means.slice(i * per, (i + 1) * per),
+          clues: clues.slice(i * per, (i + 1) * per),
+        };
+      });
+  }
 
   return {
-    phase: 'crime',
+    // Só papéis: o crime é escolhido nas cartas físicas, então a partida já começa na investigação.
+    phase: usesCards(config) ? 'crime' : 'investigation',
     players: players.slice(),
     config: { ...config },
     roles,
@@ -100,12 +103,18 @@ export function drawGame(players: LobbyPlayer[], config: GameConfig, deck: Deck,
   };
 }
 
+/** O app cuida das cartas? (false = só papéis; cartas na mesa física) */
+export function usesCards(config: GameConfig): boolean {
+  return config.withCards !== false;
+}
+
 export function playerWithRole(state: GameState, role: Role): PlayerId | undefined {
   return Object.keys(state.roles).find(id => state.roles[id] === role);
 }
 
 /** O Assassino escolhe 1 Meio e 1 Pista da própria mão. */
 export function chooseSolution(state: GameState, playerId: PlayerId, solution: Solution): GameState {
+  if (!usesCards(state.config)) throw new GameRuleError('no-cards', 'As cartas estão na mesa física.');
   if (state.phase !== 'crime') throw new GameRuleError('wrong-phase', 'A solução já foi escolhida.');
   if (state.roles[playerId] !== 'murderer') throw new GameRuleError('not-murderer', 'Só o Assassino escolhe.');
   const hand = state.hands[playerId];
@@ -130,6 +139,7 @@ export function accuse(
   targetId: PlayerId,
   pick: Solution,
 ): AccusationResult {
+  if (!usesCards(state.config)) throw new GameRuleError('no-cards', 'As acusações são feitas na mesa física.');
   if (state.phase !== 'investigation') throw new GameRuleError('wrong-phase', 'Não é hora de acusar.');
   if (state.roles[accuserId] === 'forensic') throw new GameRuleError('forensic-cannot-accuse', 'O Perito não acusa.');
   if (state.badgesUsed.includes(accuserId)) throw new GameRuleError('badge-used', 'Esse jogador já usou o crachá.');
@@ -173,6 +183,8 @@ export function guessWitness(state: GameState, murdererId: PlayerId, guessId: Pl
 /** O Perito encerra a partida se ninguém acertou até o fim da 3ª rodada. */
 export function endWithoutSolve(state: GameState): GameState {
   if (state.phase === 'ended') throw new GameRuleError('wrong-phase', 'A partida já terminou.');
+  // Só papéis: o resultado foi decidido na mesa; o app só encerra e revela os papéis.
+  if (!usesCards(state.config)) return { ...state, phase: 'ended', winner: null, endReason: 'round-over' };
   return { ...state, phase: 'ended', winner: 'murderer', endReason: 'time-up' };
 }
 
@@ -188,7 +200,8 @@ export function viewFor(state: GameState, playerId: PlayerId): PlayerView {
     phase: state.phase,
     table: publicTable(state),
     canAccuse:
-      state.phase === 'investigation' && role !== 'forensic' && !state.badgesUsed.includes(playerId),
+      usesCards(state.config) && state.phase === 'investigation' && role !== 'forensic'
+      && !state.badgesUsed.includes(playerId),
     accusations: (state.accusations ?? []).slice(),
     winner: state.winner,
     endReason: state.endReason,

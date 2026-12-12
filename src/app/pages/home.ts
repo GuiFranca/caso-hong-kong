@@ -11,7 +11,7 @@ import { KEYS } from '../state/storage';
     <main class="wrap">
       <header class="hero">
         <h1 class="brand"><span class="tape">Caso</span> Hong Kong</h1>
-        <p class="muted">Sorteio de papéis e cartas para Deception: Murder in Hong Kong.</p>
+        <p class="muted">Sorteio de papéis para Deception: Murder in Hong Kong. As cartas ficam na mesa.</p>
       </header>
 
       @if (savedRoom(); as code) {

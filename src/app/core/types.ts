@@ -34,6 +34,11 @@ export interface GameConfig {
   useWitness: boolean;
   /** Cartas de cada tipo por jogador. Manual: 4. */
   cardsPerType?: number;
+  /**
+   * false = só papéis: as cartas de Meio e Pista, o crime e as acusações ficam na mesa física.
+   * Padrão: true (o app sorteia e distribui as cartas).
+   */
+  withCards?: boolean;
 }
 
 export interface Hand {
