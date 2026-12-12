@@ -1,0 +1,15 @@
+{
+  "_leia": "Lista de exemplo para testes. Troque pela sua lista, só com nomes digitados por você. Para 22 jogadores são precisos 84 de cada (21 x 4).",
+  "means": [
+    "Faca", "Corda", "Veneno", "Martelo", "Tijolo", "Travesseiro", "Afogamento", "Choque elétrico",
+    "Fogo", "Gás", "Tesoura", "Garrafa", "Taco de beisebol", "Arma de fogo", "Seringa", "Queda",
+    "Atropelamento", "Fio de náilon", "Chave inglesa", "Pedra", "Machado", "Picada de cobra",
+    "Remédio em excesso", "Sufocamento", "Panela", "Cinto", "Vaso de planta", "Estátua", "Cadeira", "Gelo"
+  ],
+  "clues": [
+    "Chave", "Batom", "Recibo", "Bilhete de ônibus", "Pegada", "Luva", "Óculos", "Celular",
+    "Relógio", "Fio de cabelo", "Cigarro", "Moeda", "Carta", "Foto", "Lenço", "Guarda-chuva",
+    "Ingresso de cinema", "Anel", "Caneta", "Livro", "Copo", "Mapa", "Perfume", "Botão",
+    "Tinta", "Areia", "Folha seca", "Fita", "Lanterna", "Agenda"
+  ]
+}
