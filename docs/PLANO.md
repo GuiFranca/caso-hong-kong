@@ -118,7 +118,8 @@ Cada etapa termina com build ok, testes do núcleo passando, teste automático c
 - [x] Etapa 5 — Perito (segredos + destacar crime + encerrar), acusação, chute da Testemunha, fim, nova rodada.
 - [x] Etapa 6 — reconexão (token por sala, ping/pong, volta do bloqueio de tela) e restauração do anfitrião.
 - [x] Mudança de escopo: só papéis (+11 testes no núcleo; e2e refeito, inclusive 13 jogadores com observador).
-- [ ] Etapa 7 — publicar na Vercel (autorizado) e testar em celulares reais.
+- [x] Etapa 7a — publicado em https://caso-hong-kong.vercel.app/ (Vercel, deploy a cada push na `main`); partida automática completa passou contra o site publicado, com o servidor público do PeerJS.
+- [ ] Etapa 7b — teste em celulares reais: [ROTEIRO-TESTE.md](ROTEIRO-TESTE.md).
 
 Teste automático cobrindo 2 a 6: `npm run e2e` (também passou pelo servidor público do PeerJS com `SIGNAL=public`).
 
