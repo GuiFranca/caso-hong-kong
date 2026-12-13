@@ -129,6 +129,7 @@ ${e2e.scenarios.filter((s) => s.shots.length).map((s) => `
   </div>
 `).join('')}
 
+<section style="break-inside: avoid">
 <h2>4. O que este relatório não cobre</h2>
 <div class="note">Os testes rodam em navegadores simulando celulares, num servidor. Ainda precisam ser confirmados em aparelhos reais
 (roteiro em docs/ROTEIRO-TESTE.md):</div>
@@ -138,6 +139,7 @@ ${e2e.scenarios.filter((s) => s.shots.length).map((s) => `
   <li>Conexão pelo 4G/5G: sem servidor TURN, algumas operadoras podem impedir a conexão direta. Com todos no mesmo Wi-Fi o risco é baixo.</li>
   <li>Safari no iPhone (os testes usam Chromium).</li>
 </ul>
+</section>
 
 </body></html>`;
 

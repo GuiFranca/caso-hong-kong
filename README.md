@@ -8,7 +8,7 @@ Sorteio secreto de papéis para o jogo de tabuleiro **Deception: Murder in Hong 
 
 No ar: https://caso-hong-kong.vercel.app/
 
-Plano da v1: [docs/PLANO.md](docs/PLANO.md) · Roteiro de teste em celulares: [docs/ROTEIRO-TESTE.md](docs/ROTEIRO-TESTE.md).
+Plano da v1: [docs/PLANO.md](docs/PLANO.md) · Roteiro de teste em celulares: [docs/ROTEIRO-TESTE.md](docs/ROTEIRO-TESTE.md) · Relatório de validação: [docs/validacao/RELATORIO-VALIDACAO.pdf](docs/validacao/RELATORIO-VALIDACAO.pdf).
 
 ## Desenvolvimento
 
@@ -32,6 +32,7 @@ npx ng serve --port 4300
 npm run e2e                     # anfitrião + 5 jogadores, recarregamentos, observador com 13
 SIGNAL=public npm run e2e       # o mesmo, pelo servidor público do PeerJS (como em produção)
 BASE=https://caso-hong-kong.vercel.app SIGNAL=public npm run e2e   # contra o site publicado
+npm run validate                # tudo acima contra o site publicado + PDF em docs/validacao/
 ```
 
 ## Estrutura
