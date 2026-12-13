@@ -42,6 +42,13 @@ import { ScreenAwake } from '../util/wake-lock';
         @if (s.error(); as e) { <p class="banner error" (click)="s.error.set(null)">{{ e }}</p> }
         @if (toast(); as t) { <p class="banner" data-testid="toast">{{ t }}</p> }
 
+        @if (slow()) {
+          <section class="banner error" data-testid="slow-connect">
+            <p><strong>Não conseguimos falar com o celular do anfitrião.</strong></p>
+            <p class="small">Se você está no 4G/5G, entre no mesmo Wi-Fi do anfitrião (ou peça para ele rotear a internet) e toque em Tentar de novo. Continuamos tentando sozinhos.</p>
+            <button class="small" (click)="retry()">Tentar de novo</button>
+          </section>
+        }
         @if (s.status() === 'not-found' && !s.view()) {
           <section class="card">
             <h2>Sala não encontrada</h2>
@@ -87,7 +94,10 @@ export class JoinPage implements OnInit, OnDestroy {
   name = signal(PlayerSessionService.saved(this.code)?.name ?? PlayerSessionService.savedName());
   started = signal(false);
   toast = signal<string | null>(null);
+  /** Sem conexão há mais de SLOW_MS: mostra o aviso de rede. */
+  slow = signal(false);
   private toastTimer?: ReturnType<typeof setTimeout>;
+  private slowTimer?: ReturnType<typeof setTimeout>;
 
   rejectText = computed(() => REJECT_TEXT[this.s.rejected() ?? ''] ?? '');
   statusText = computed(() => {
@@ -100,6 +110,14 @@ export class JoinPage implements OnInit, OnDestroy {
   });
 
   constructor() {
+    // Se a conexão não fecha em 20 s (típico do 4G sem retransmissão), avisa em vez de ficar parado.
+    effect(() => {
+      const ok = this.s.status() === 'connected';
+      if (!this.started()) return;
+      clearTimeout(this.slowTimer);
+      if (ok) this.slow.set(false);
+      else this.slowTimer = setTimeout(() => this.slow.set(true), 20_000);
+    });
     // Aviso de acusação para todos, por alguns segundos.
     effect(() => {
       const a = this.s.lastAccusation();
@@ -120,6 +138,11 @@ export class JoinPage implements OnInit, OnDestroy {
     this.s.leave();
     this.awake.disable();
     clearTimeout(this.toastTimer);
+    clearTimeout(this.slowTimer);
+  }
+
+  retry() {
+    location.reload();
   }
 
   enter() {

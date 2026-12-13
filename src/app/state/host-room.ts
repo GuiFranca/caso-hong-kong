@@ -162,7 +162,7 @@ export class HostRoomService {
       onClose: (conn) => this.dropConn(conn),
     });
     this.transport = t;
-    t.start();
+    void t.start();
     clearInterval(this.watchdog);
     this.watchdog = setInterval(() => this.checkAlive(), 5000);
   }

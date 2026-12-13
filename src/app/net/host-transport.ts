@@ -1,5 +1,6 @@
 import Peer, { DataConnection } from 'peerjs';
 import { PEER_PREFIX, peerOptions } from './config';
+import { loadIceServers } from './ice';
 
 export type HostStatus = 'starting' | 'online' | 'reconnecting' | 'error';
 
@@ -26,9 +27,11 @@ export class HostTransport<In, Out> {
     private ev: HostTransportEvents<In>,
   ) {}
 
-  start(): void {
+  async start(): Promise<void> {
     this.ev.onStatus('starting');
-    const peer = new Peer(PEER_PREFIX + this.code, peerOptions());
+    const ice = await loadIceServers();
+    if (this.destroyed) return;
+    const peer = new Peer(PEER_PREFIX + this.code, peerOptions(ice));
     this.peer = peer;
     peer.on('open', () => this.ev.onStatus('online'));
     peer.on('connection', (conn) => this.accept(conn));

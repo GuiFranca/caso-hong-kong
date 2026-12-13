@@ -69,7 +69,7 @@ export class PlayerSessionService {
     });
     this.transport = t;
     this.lastHeard = Date.now();
-    t.start();
+    void t.start();
     this.pinger = setInterval(() => this.heartbeat(), PING_EVERY_MS);
   }
 

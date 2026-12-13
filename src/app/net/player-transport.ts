@@ -1,5 +1,6 @@
 import Peer, { DataConnection } from 'peerjs';
 import { PEER_PREFIX, peerOptions } from './config';
+import { loadIceServers } from './ice';
 
 export type PlayerStatus = 'connecting' | 'connected' | 'retrying' | 'not-found';
 
@@ -26,9 +27,11 @@ export class PlayerTransport<In, Out> {
     private ev: PlayerTransportEvents<In>,
   ) {}
 
-  start(): void {
+  async start(): Promise<void> {
     this.ev.onStatus('connecting');
-    const peer = new Peer(peerOptions());
+    const ice = await loadIceServers();
+    if (this.destroyed) return;
+    const peer = new Peer(peerOptions(ice));
     this.peer = peer;
     peer.on('open', () => this.dial());
     peer.on('disconnected', () => {

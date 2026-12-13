@@ -4,5 +4,5 @@
     "resolveJsonModule": true, "esModuleInterop": true, "skipLibCheck": true, "noEmit": true,
     "lib": ["ES2022", "DOM"], "types": []
   },
-  "include": ["src/app/core", "test/core"]
+  "include": ["src/app/core", "src/app/net/ice.ts", "test/core"]
 }
