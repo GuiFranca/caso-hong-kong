@@ -9,7 +9,8 @@
     "test": "ng test",
     "test:core": "tsc -p tsconfig.core.json && vitest run --config vitest.core.config.ts",
     "e2e": "node e2e/game.cjs",
-    "signal": "node e2e/signal-server.cjs"
+    "signal": "node e2e/signal-server.cjs",
+    "validate": "bash e2e/validate.sh"
   },
   "private": true,
   "packageManager": "npm@10.9.9",
