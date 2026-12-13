@@ -36,7 +36,11 @@ Ideal: 4 a 6 aparelhos, pelo menos 1 iPhone e 1 Android. Marque cada item.
 
 ## 6. Rede
 - [ ] Todos no mesmo Wi-Fi: tudo acima funciona.
-- [ ] Um jogador **só no 4G/5G** (Wi-Fi desligado) consegue entrar e receber o papel.
-  - Se não conectar ("Conectando…" sem parar), anote a operadora: é o caso sem servidor TURN previsto nos riscos.
+- [ ] **Teste do TURN sem sair do Wi-Fi**: anfitrião abre `https://caso-hong-kong.vercel.app/?relay=1` e cria a sala;
+  um jogador abre `https://caso-hong-kong.vercel.app/?relay=1`, digita o código e entra. Se entrar, o servidor de
+  retransmissão (TURN) está funcionando. (Feche as abas depois: o `relay=1` vale até fechar a aba.)
+- [ ] Um jogador **só no 4G/5G** (Wi-Fi desligado) entra pelo QR e recebe o papel.
+  - Se não conectar em 20 s aparece o aviso "Não conseguimos falar com o celular do anfitrião". Anote a operadora.
+  - Saída imediata para a noite do jogo: o jogador entra no Wi-Fi do anfitrião, ou o anfitrião roteia a internet.
 
 Anote aparelho, sistema, navegador e o que aconteceu em cada falha.
