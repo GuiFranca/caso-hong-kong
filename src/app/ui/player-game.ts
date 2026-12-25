@@ -20,7 +20,7 @@ import { TableComponent } from './table';
             <span class="tag means">{{ cardName(s.meansId) }}</span> +
             <span class="tag clue">{{ cardName(s.clueId) }}</span></p>
         }
-        <p class="muted small">Você era {{ roleName() }}. Aguarde o anfitrião começar a próxima rodada.</p>
+        <p class="muted small">Você era {{ roleName() }}. Aguarde o anfitrião sortear a nova partida.</p>
       </section>
     } @else {
       <app-hold-reveal label="Seu papel secreto">
@@ -64,7 +64,7 @@ import { TableComponent } from './table';
               <label class="switch"><input type="checkbox" [checked]="highlight()" (change)="highlight.set(!highlight())" />
                 <span>Destacar o crime na mesa</span></label>
             } @else {
-              <p class="muted small">Quando a partida acabar na mesa, encerre a rodada para revelar os papéis a todos.</p>
+              <p class="muted small">Quando a partida acabar na mesa, encerre para mostrar os papéis a todos.</p>
             }
             <button class="danger" (click)="askEnd()" data-testid="end-time-up">{{ endLabel() }}</button>
           </section>
@@ -73,7 +73,7 @@ import { TableComponent } from './table';
         } @else if (hasCards()) {
           <p class="muted small">Você já usou seu crachá.</p>
         } @else {
-          <p class="banner" data-testid="round-running">Rodada em andamento. Meio, Pista e acusações ficam na mesa.</p>
+          <p class="banner" data-testid="round-running">Partida em andamento. Meio, Pista e acusações ficam na mesa.</p>
         }
       }
       @case ('witness-guess') {
@@ -153,7 +153,7 @@ export class PlayerGameComponent {
 
   /** v1 joga só com papéis: sem cartas no app. */
   hasCards = computed(() => this.view().table.some((s) => !!s.hand));
-  endLabel = computed(() => (this.hasCards() ? 'Encerrar: tempo esgotado' : 'Encerrar a rodada e revelar papéis'));
+  endLabel = computed(() => (this.hasCards() ? 'Encerrar: tempo esgotado' : 'Encerrar partida e mostrar papéis'));
   roleName = computed(() => ROLE_NAME[this.view().role]);
   roleHint = computed(() => ROLE_HINT[this.view().role]);
   myHand = computed(() => this.seat(this.view().you)?.hand ?? null);
@@ -166,7 +166,7 @@ export class PlayerGameComponent {
   showRolesOnTable = computed(() => this.view().phase === 'ended' || (this.view().role === 'forensic' && this.highlight()));
   winnerText = computed(() => {
     const w = this.view().winner;
-    return w ? WINNER_TEXT[w] : 'Rodada encerrada';
+    return w ? WINNER_TEXT[w] : 'Partida encerrada';
   });
   endText = computed(() => END_REASON[this.view().endReason ?? ''] ?? '');
   witnessCandidates = computed(() => {
@@ -248,7 +248,7 @@ export class PlayerGameComponent {
   askEnd() {
     const msg = this.hasCards()
       ? 'Encerrar a partida? Ninguém resolveu o crime e o Assassino vence.'
-      : 'Encerrar a rodada e revelar os papéis para todos?';
+      : 'Encerrar a partida e mostrar os papéis para todos?';
     if (confirm(msg)) this.endTimeUp.emit();
   }
 

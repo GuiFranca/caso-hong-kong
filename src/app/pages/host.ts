@@ -56,16 +56,28 @@ const STATUS_TEXT = {
               }
             </section>
             <app-table [seats]="t.table" [accusations]="t.accusations" />
-            <button class="danger" (click)="endGame()" data-testid="host-end">Encerrar a rodada e revelar papéis</button>
+          }
+          @if (!(tab() === 'me' && hostIsForensic())) {
+            <section class="card host-controls">
+              <p class="muted small">Controles do anfitrião</p>
+              <button class="danger" (click)="endGame()" data-testid="host-end">Encerrar partida e mostrar papéis</button>
+            </section>
           }
         } @else {
           @if (svc.tableView(); as t) {
             <section class="card end" data-testid="round-result">
               <h2>{{ winnerText() }}</h2>
               <p>{{ endText() }}</p>
+              <button class="primary big" [disabled]="!svc.canStart()" (click)="start()" data-testid="start-again">
+                Nova partida com os mesmos jogadores ({{ svc.readyPlayers().length }})
+              </button>
+              @if (missing().length) {
+                <p class="muted small" data-testid="missing">Fora da próxima partida (desconectados): {{ missing().join(', ') }}.</p>
+              }
+              @if (svc.readyPlayers().length < 4) { <p class="muted small">São precisos pelo menos 4 jogadores conectados.</p> }
             </section>
             <details open>
-              <summary>Papéis da rodada</summary>
+              <summary>Quem era quem</summary>
               <app-table [seats]="t.table" [roles]="t.allRoles" [solution]="t.solution" [accusations]="t.accusations" />
             </details>
           }
@@ -105,10 +117,12 @@ const STATUS_TEXT = {
             @if (!svc.canUseAccomplice()) { <p class="muted small">Cúmplice e Testemunha a partir de 6 jogadores.</p> }
           </section>
 
-          <button class="primary big" [disabled]="!svc.canStart()" (click)="start()" data-testid="start">
-            {{ svc.game() ? 'Nova rodada' : 'Sortear papéis' }} ({{ svc.readyPlayers().length }} jogadores)
-          </button>
-          @if (svc.readyPlayers().length < 4) { <p class="muted small center">São precisos pelo menos 4 jogadores conectados.</p> }
+          @if (!svc.game()) {
+            <button class="primary big" [disabled]="!svc.canStart()" (click)="start()" data-testid="start">
+              Sortear papéis ({{ svc.readyPlayers().length }} jogadores)
+            </button>
+            @if (svc.readyPlayers().length < 4) { <p class="muted small center">São precisos pelo menos 4 jogadores conectados.</p> }
+          }
 
           <button class="ghost small" (click)="closeRoom()">Fechar a sala</button>
         }
@@ -120,6 +134,7 @@ const STATUS_TEXT = {
   styles: `
     .code-sm{font-family:ui-monospace,Menlo,monospace;font-size:1.4rem;font-weight:800;letter-spacing:.15em}
     .invite{align-items:center}
+    .host-controls{gap:6px}
     .players{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:4px}
     .players li{min-height:40px}
     .big{min-height:56px;font-size:1.1rem}
@@ -138,13 +153,13 @@ export class HostPage implements OnInit, OnDestroy {
   statusText = computed(() => STATUS_TEXT[this.svc.status()]);
   winnerText = computed(() => {
     const w = this.svc.game()?.winner;
-    return w ? WINNER_TEXT[w] : 'Rodada encerrada';
+    return w ? WINNER_TEXT[w] : 'Partida encerrada';
   });
   endText = computed(() => END_REASON[this.svc.game()?.endReason ?? ''] ?? '');
   phaseText = computed(() => {
     switch (this.svc.game()?.phase) {
       case 'crime': return 'Todos de olhos fechados: o Assassino está escolhendo o crime.';
-      case 'investigation': return 'Rodada em andamento. Meio, Pista, crime e acusações ficam na mesa.';
+      case 'investigation': return 'Partida em andamento. Meio, Pista, crime e acusações ficam na mesa.';
       case 'witness-guess': return 'O Assassino foi pego e tenta achar a Testemunha.';
       default: return '';
     }
@@ -167,6 +182,14 @@ export class HostPage implements OnInit, OnDestroy {
     if (this.svc.running()) e.preventDefault();
   }
 
+  /** O anfitrião é o Perito? (aí o botão de encerrar já está na tela "Eu"). */
+  hostIsForensic = computed(() => this.svc.myView()?.role === 'forensic');
+  /** Quem estava na sala mas está desconectado e ficaria fora da nova partida. */
+  missing = computed(() => {
+    const r = this.svc.room();
+    return r ? r.lobby.filter((p) => !r.connected.includes(p.id)).map((p) => p.name) : [];
+  });
+
   inGame(id: PlayerId) {
     return !!this.svc.game()?.roles[id];
   }
@@ -179,7 +202,7 @@ export class HostPage implements OnInit, OnDestroy {
     if (confirm(`Remover ${name} da sala?`)) this.svc.remove(id);
   }
   endGame() {
-    if (confirm('Encerrar a rodada e revelar os papéis para todos?')) this.svc.endTimeUp();
+    if (confirm('Encerrar a partida e mostrar os papéis para todos?')) this.svc.endTimeUp();
   }
   closeRoom() {
     if (!confirm('Fechar a sala? Todos serão desconectados.')) return;

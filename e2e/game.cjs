@@ -138,7 +138,7 @@ async function fullGame(browser) {
   const investigators = byRole['Investigador'];
   const other = investigators.find((p) => p !== host) ?? players.find((p) => p !== forensic);
 
-  await shot(other, 'Durante a rodada: papel escondido; só a lista e o Perito (público) aparecem');
+  await shot(other, 'Durante a partida: papel escondido; só a lista e o Perito (público) aparecem');
 
   // Só papéis: nenhuma carta, escolha de crime ou acusação no app.
   let noCards = true;
@@ -187,20 +187,49 @@ async function fullGame(browser) {
   await shot(host, 'Anfitrião depois de recarregar: mesma sala, partida continua');
   await shot(other, 'Jogador reconectado automaticamente ao anfitrião');
 
-  // O Perito encerra a rodada: todos veem os papéis revelados.
+  // Partida 1: o Perito encerra. Todos veem o papel de cada um.
   if (forensic === host) await host.getByTestId('tab-me').click();
   await forensic.getByTestId('end-time-up').click();
   for (const p of players) {
     if (p === forensic) continue;
-    await expectVisible(p.getByTestId('game-over').getByText('Rodada encerrada'), `${nameOf.get(p)} vê "Rodada encerrada"`);
-    await expectVisible(p.locator('.role[data-role=murderer]').filter({ hasText: 'Assassino' }), `${nameOf.get(p)} vê os papéis revelados`);
+    await expectVisible(p.getByTestId('game-over').getByText('Partida encerrada'), `${nameOf.get(p)} vê "Partida encerrada"`);
+    await expectVisible(p.locator('.role[data-role=murderer]').filter({ hasText: 'Assassino' }), `${nameOf.get(p)} vê o papel de cada um`);
   }
-  await shot(other, 'Perito encerrou a rodada: papéis revelados para todos');
-  await host.getByTestId('start').filter({ hasText: 'Nova rodada' }).waitFor({ timeout: T });
-  await shot(host, 'Anfitrião: resultado da rodada e botão "Nova rodada"');
-  await host.getByTestId('start').click();
+  await shot(other, 'Partida encerrada: todos veem quem era quem');
+  await expectVisible(host.getByTestId('start-again'), 'Anfitrião vê "Nova partida com os mesmos jogadores" no topo');
+  await shot(host, 'Anfitrião: botão "Nova partida com os mesmos jogadores" logo acima de quem era quem');
+
+  // Partida 2: sorteio de novo com as mesmas 6 pessoas, sem ninguém entrar de novo.
+  await host.getByTestId('start-again').click();
+  const roles2 = new Map();
+  for (const p of all) roles2.set(p, (await peek(p)).role);
+  const r2 = [...roles2.values()];
+  assert(r2.length === 6 && r2.filter((r) => r === 'Perito Forense').length === 1 && r2.filter((r) => r === 'Assassino').length === 1,
+    'Partida 2 sorteada para as mesmas 6 pessoas (1 Perito, 1 Assassino)');
+  for (const p of players) assert((await p.getByTestId('player-name').count()) === 0, `${nameOf.get(p)} não precisou digitar o nome de novo`);
+
+  // O anfitrião encerra pela própria tela "Eu" (sem trocar de aba), a menos que seja o Perito (aí usa o botão do Perito).
+  const hostRole2 = roles2.get(host);
+  await host.getByTestId('tab-me').click();
+  if (hostRole2 === 'Perito Forense') {
+    await host.getByTestId('end-time-up').click();
+  } else {
+    await expectVisible(host.getByTestId('host-end'), 'Botão "Encerrar partida" visível na aba "Eu" do anfitrião');
+    await shot(host, 'Anfitrião jogando: "Encerrar partida e mostrar papéis" na própria tela');
+    await host.getByTestId('host-end').click();
+  }
+  for (const p of players) {
+    await expectVisible(p.getByTestId('game-over').getByText('Partida encerrada'), `Partida 2 encerrada para ${nameOf.get(p)}`);
+  }
+
+  // Partida 3: de novo, mesmos jogadores.
+  await host.getByTestId('start-again').click();
   for (const p of all) await p.getByTestId('hold-reveal').waitFor({ timeout: T });
-  assert(true, 'Nova rodada sorteada para todos');
+  const r3 = [];
+  for (const p of all) r3.push((await peek(p)).role);
+  assert(r3.filter((r) => r === 'Perito Forense').length === 1 && r3.filter((r) => r === 'Assassino').length === 1,
+    'Partida 3 sorteada com as mesmas 6 pessoas');
+  await expectVisible(host.getByTestId('ready-count').or(host.getByTestId('tab-me')), 'Sala continua a mesma');
 
   for (const p of all) await p.context().close();
 }
@@ -219,10 +248,10 @@ async function observerGame(browser) {
   assert(count('Perito Forense') === 1 && count('Assassino') === 1 && count('Investigador') === 11, '13 jogadores: 1 Perito, 1 Assassino e 11 Investigadores');
   assert((await host.locator('.role[data-role=murderer]').count()) === 0, 'Hub não marca o Assassino');
   assert(!/Assassino/.test(await host.locator('main').textContent()), 'Hub não mostra nenhum segredo');
-  await shot(host, 'Hub durante a rodada: lista e Perito, sem segredos');
+  await shot(host, 'Hub durante a partida: lista e Perito, sem segredos');
 
   await host.getByTestId('host-end').click();
-  await expectVisible(host.getByTestId('round-result').getByText('Rodada encerrada'), 'Hub encerrou a rodada');
+  await expectVisible(host.getByTestId('round-result').getByText('Partida encerrada'), 'Hub encerrou a partida');
   await expectVisible(host.locator('.role[data-role=murderer]'), 'Hub revela os papéis no fim');
   await shot(host, 'Hub depois de encerrar: papéis revelados');
   for (const p of [host, ...players]) await p.context().close();

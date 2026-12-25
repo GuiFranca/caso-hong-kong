@@ -30,7 +30,7 @@ export const END_REASON: Record<string, string> = {
 
 export const REJECT_TEXT: Record<string, string> = {
   'name-taken': 'Já tem alguém com esse nome na sala. Escolha outro.',
-  'game-in-progress': 'Tem uma partida em andamento. Você entra na próxima rodada.',
+  'game-in-progress': 'Tem uma partida em andamento. Você entra na próxima partida.',
   'room-full': 'A sala está cheia.',
   'bad-version': 'Versão do app diferente da do anfitrião. Recarregue a página.',
 };
