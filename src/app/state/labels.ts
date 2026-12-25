@@ -25,6 +25,7 @@ export const END_REASON: Record<string, string> = {
   'murderer-caught': 'O Assassino foi pego com o Meio e a Pista certos.',
   'witness-found': 'O Assassino foi pego, mas encontrou a Testemunha.',
   'time-up': 'O tempo acabou sem ninguém resolver o crime.',
+  cancelled: 'A partida foi encerrada antes de o crime ser escolhido.',
   'round-over': 'Papéis revelados. O resultado foi decidido na mesa.',
 };
 

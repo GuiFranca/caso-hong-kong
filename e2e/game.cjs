@@ -117,6 +117,7 @@ async function fullGame(browser) {
 
   await host.getByTestId('opt-accomplice').check();
   await host.getByTestId('opt-witness').check();
+  await host.getByTestId('opt-cards').uncheck();
   await shot(host, 'Lobby do anfitrião: QR, código, 6 conectados, Cúmplice e Testemunha ligados');
   await host.getByTestId('start').click();
 
@@ -240,6 +241,7 @@ async function observerGame(browser) {
   const names = Array.from({ length: 13 }, (_, i) => `G${i + 1}`);
   const players = await joinPlayers(browser, code, names);
   await expectVisible(host.getByTestId('ready-count').filter({ hasText: '13 conectados' }), 'Hub mostra 13 conectados (anfitrião fora da lista)');
+  await host.getByTestId('opt-cards').uncheck();
   await host.getByTestId('start').click();
   await host.getByTestId('table').waitFor({ timeout: T });
   const roles = [];
@@ -257,6 +259,86 @@ async function observerGame(browser) {
   for (const p of [host, ...players]) await p.context().close();
 }
 
+async function cardsGame(browser) {
+  begin('Cartas no app: 6 pessoas, 5 Meios + 5 Pistas cada, crime e acusações');
+  const { host, code } = await createRoom(browser, { hostName: 'Ana', plays: true });
+  const names = ['Bia', 'Caio', 'Duda', 'Edu', 'Fê'];
+  const players = await joinPlayers(browser, code, names);
+  await expectVisible(host.getByTestId('ready-count').filter({ hasText: '6 conectados' }), '6 conectados');
+  await host.getByTestId('opt-accomplice').check();
+  await host.getByTestId('opt-witness').check();
+  await host.getByTestId('cards-per-type').scrollIntoViewIfNeeded();
+  await shot(host, 'Opções: cartas no app, 5 de cada tipo');
+  await host.getByTestId('start').click();
+
+  const all = [host, ...players];
+  const nameOf = new Map(all.map((p, i) => [p, ['Ana', ...names][i]]));
+  const by = {};
+  for (const p of all) (by[(await peek(p)).role] ??= []).push(p);
+  const [mur] = by['Assassino'], [per] = by['Perito Forense'], [acc] = by['Cúmplice'], [wit] = by['Testemunha'];
+  const [inv1, inv2] = by['Investigador'];
+  const holders = all.filter((p) => p !== per);
+
+  for (const p of all) {
+    const t = p.getByTestId('table');
+    assert((await t.locator('.c.means').count()) === 25 && (await t.locator('.c.clue').count()) === 25,
+      `${nameOf.get(p)} vê as cartas de todos (5 + 5 para cada um dos 5 jogadores)`);
+  }
+  const cards = await per.getByTestId('table').locator('.c').allTextContents();
+  assert(new Set(cards).size === 50, 'Nenhuma carta repetida na mesa');
+
+  // Mesma tela de escolha para todos os que têm cartas.
+  const shape = (p) => p.getByTestId('choose-crime').evaluate((e) => [e.querySelector('h2').textContent, e.querySelector('p').textContent, e.querySelectorAll('button.pick').length].join('|'));
+  const shapes = new Set();
+  for (const p of holders) shapes.add(await shape(p));
+  assert(shapes.size === 1, 'Tela de escolha igual para todos: não entrega o Assassino');
+  await expectVisible(per.getByTestId('waiting-crime'), 'Perito aguarda a escolha');
+
+  const pick = async (p) => {
+    const c = p.getByTestId('choose-crime');
+    const m = c.locator('button.pick.means').nth(1), k = c.locator('button.pick.clue').nth(2);
+    const r = [(await m.textContent()).trim(), (await k.textContent()).trim()];
+    await m.click(); await k.click();
+    if (p === mur) await shot(p, 'Escolha de 1 Meio e 1 Pista (a tela é igual para todos)');
+    await c.getByText('Confirmar escolha').click();
+    return r;
+  };
+  await pick(inv1);
+  await expectVisible(inv1.getByTestId('waiting-crime'), 'Escolha de disfarce não define o crime');
+  const [meansName, clueName] = await pick(mur);
+  await expectVisible(inv2.getByTestId('open-accuse'), 'Escolha do Assassino abre a investigação');
+  const crime = `${meansName} + ${clueName}`;
+  assert((await peek(per, 'Perito segurando: papéis e o crime escolhido')).lines.join(' ').includes(crime), 'Perito vê o crime escolhido');
+  assert((await peek(acc)).lines.join(' ').includes(crime), 'Cúmplice vê o crime (regra do jogo)');
+  for (const p of [inv1, inv2, wit]) {
+    assert(!(await peek(p)).lines.join(' ').includes(meansName) && (await p.locator('.c.sol').count()) === 0, `${nameOf.get(p)} não vê o crime`);
+  }
+  await shot(inv1, 'Investigação: cartas de todos abertas, sem indicar o crime');
+
+  const accuse = async (p, target, m, k) => {
+    await p.getByTestId('open-accuse').click();
+    const sh = p.getByTestId('accuse-sheet');
+    await sh.getByRole('button', { name: target, exact: true }).click();
+    await (m ? sh.getByRole('button', { name: m, exact: true }) : sh.locator('.pick.means').first()).click();
+    await (k ? sh.getByRole('button', { name: k, exact: true }) : sh.locator('.pick.clue').first()).click();
+    await sh.getByText('Confirmar acusação').click();
+  };
+  await accuse(inv1, nameOf.get(wit));
+  await expectVisible(per.getByTestId('accusations').getByText('errou'), 'Acusação errada aparece para todos');
+  assert((await inv1.getByTestId('open-accuse').count()) === 0, 'Quem errou não acusa de novo');
+  await accuse(inv2, nameOf.get(mur), meansName, clueName);
+  await expectVisible(mur.getByTestId('guess-witness'), 'Acerto abre a chance de achar a Testemunha');
+  await mur.getByTestId('guess-witness').getByRole('button', { name: nameOf.get(inv1), exact: true }).click();
+  for (const p of players) await expectVisible(p.getByTestId('game-over').getByText('Os investigadores venceram'), `${nameOf.get(p)} vê o resultado`);
+  await shot(players[0], 'Fim: vencedor, crime e papéis');
+
+  await host.getByTestId('start-again').click();
+  for (const p of all) await p.getByTestId('hold-reveal').waitFor({ timeout: T });
+  const again = await players[0].getByTestId('table').locator('.c').allTextContents();
+  assert(again.length === 50 && again.join() !== cards.join(), 'Nova partida: cartas distribuídas de novo');
+  for (const p of all) await p.context().close();
+}
+
 (async () => {
   if (SHOTS) fs.mkdirSync(SHOTS, { recursive: true });
   const browser = await chromium.launch();
@@ -264,6 +346,7 @@ async function observerGame(browser) {
   try {
     await fullGame(browser);
     await observerGame(browser);
+    await cardsGame(browser);
     result.ok = true;
     console.log('OK: todos os cenários passaram');
   } catch (e) {

@@ -1,6 +1,6 @@
 import { Component, HostListener, OnDestroy, OnInit, computed, inject, signal } from '@angular/core';
 import { Router } from '@angular/router';
-import { HostRoomService } from '../state/host-room';
+import { CARDS_PER_TYPE, HostRoomService } from '../state/host-room';
 import { END_REASON, WINNER_TEXT } from '../state/labels';
 import { QrComponent } from '../ui/qr';
 import { TableComponent } from '../ui/table';
@@ -114,12 +114,24 @@ const STATUS_TEXT = {
             <label class="switch"><input type="checkbox" [checked]="room.config.useWitness" [disabled]="!svc.canUseAccomplice() || !room.config.useAccomplice"
               (change)="svc.setOptions(room.config.useAccomplice, !room.config.useWitness)" data-testid="opt-witness" />
               <span>Testemunha</span></label>
+            <label class="switch"><input type="checkbox" [checked]="withCards()" (change)="svc.setCards(withCards() ? null : 5)" data-testid="opt-cards" />
+              <span>Cartas de Meio e Pista no app</span></label>
+            @if (withCards()) {
+              <div class="row" data-testid="cards-per-type">
+                <span class="grow small muted">Cartas de cada tipo por jogador</span>
+                @for (n of cardOptions; track n) {
+                  <button class="small" [class.primary]="room.config.cardsPerType === n" [attr.aria-pressed]="room.config.cardsPerType === n" (click)="svc.setCards(n)">{{ n }}</button>
+                }
+              </div>
+            } @else {
+              <p class="muted small">Use as cartas físicas: o app sorteia só os papéis.</p>
+            }
             @if (!svc.canUseAccomplice()) { <p class="muted small">Cúmplice e Testemunha a partir de 6 jogadores.</p> }
           </section>
 
           @if (!svc.game()) {
             <button class="primary big" [disabled]="!svc.canStart()" (click)="start()" data-testid="start">
-              Sortear papéis ({{ svc.readyPlayers().length }} jogadores)
+              {{ withCards() ? 'Sortear papéis e cartas' : 'Sortear papéis' }} ({{ svc.readyPlayers().length }} jogadores)
             </button>
             @if (svc.readyPlayers().length < 4) { <p class="muted small center">São precisos pelo menos 4 jogadores conectados.</p> }
           }
@@ -149,6 +161,8 @@ export class HostPage implements OnInit, OnDestroy {
   private awake = new ScreenAwake();
   tab = signal<'me' | 'table'>('me');
   shareLabel = signal('Compartilhar convite');
+  cardOptions = CARDS_PER_TYPE;
+  withCards = computed(() => this.svc.room()?.config.withCards !== false);
   url = computed(() => joinUrl(this.svc.code()));
   statusText = computed(() => STATUS_TEXT[this.svc.status()]);
   winnerText = computed(() => {
@@ -158,8 +172,10 @@ export class HostPage implements OnInit, OnDestroy {
   endText = computed(() => END_REASON[this.svc.game()?.endReason ?? ''] ?? '');
   phaseText = computed(() => {
     switch (this.svc.game()?.phase) {
-      case 'crime': return 'Todos de olhos fechados: o Assassino está escolhendo o crime.';
-      case 'investigation': return 'Partida em andamento. Meio, Pista, crime e acusações ficam na mesa.';
+      case 'crime': return 'O Assassino está escolhendo o crime no celular.';
+      case 'investigation': return this.withCards()
+        ? 'Investigação em andamento. As cartas de todos estão abaixo.'
+        : 'Partida em andamento. Meio, Pista, crime e acusações ficam na mesa.';
       case 'witness-guess': return 'O Assassino foi pego e tenta achar a Testemunha.';
       default: return '';
     }
@@ -202,7 +218,11 @@ export class HostPage implements OnInit, OnDestroy {
     if (confirm(`Remover ${name} da sala?`)) this.svc.remove(id);
   }
   endGame() {
-    if (confirm('Encerrar a partida e mostrar os papéis para todos?')) this.svc.endTimeUp();
+    const lost = this.withCards() && this.svc.game()?.phase !== 'crime';
+    const msg = lost
+      ? 'Encerrar a partida e mostrar os papéis? Ninguém resolveu o crime e o Assassino vence.'
+      : 'Encerrar a partida e mostrar os papéis para todos?';
+    if (confirm(msg)) this.svc.endTimeUp();
   }
   closeRoom() {
     if (!confirm('Fechar a sala? Todos serão desconectados.')) return;

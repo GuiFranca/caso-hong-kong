@@ -1,4 +1,4 @@
-import { Component, computed, input, output, signal } from '@angular/core';
+import { Component, computed, effect, input, output, signal } from '@angular/core';
 import { PlayerId, PlayerView, PublicSeat, Solution } from '../core/types';
 import { END_REASON, ROLE_HINT, ROLE_NAME, WINNER_TEXT } from '../state/labels';
 import { HoldRevealComponent } from './hold-reveal';
@@ -35,10 +35,11 @@ import { TableComponent } from './table';
 
     @switch (v.phase) {
       @case ('crime') {
-        @if (v.role === 'murderer') {
+        @if (v.role !== 'forensic' && !picked()) {
+          <!-- Mesma tela para todos, de propósito: quem olhar de lado não descobre o Assassino. -->
           <section class="card" data-testid="choose-crime">
-            <h2>Escolha o crime</h2>
-            <p class="muted small">Toque em 1 Meio e 1 Pista da sua mão. Ninguém mais vê isto.</p>
+            <h2>Escolha 1 Meio e 1 Pista</h2>
+            <p class="muted small">Todos escolhem ao mesmo tempo, da própria mão. Só a escolha do Assassino vale; a dos outros é disfarce.</p>
             <label>Meio</label>
             <div class="picks">
               @for (c of myHand()?.means ?? []; track c.id) {
@@ -51,10 +52,10 @@ import { TableComponent } from './table';
                 <button type="button" class="pick clue" [class.on]="pickClue() === c.id" (click)="pickClue.set(c.id)">{{ c.name }}</button>
               }
             </div>
-            <button class="primary" [disabled]="!pickMeans() || !pickClue()" (click)="confirmCrime()">Confirmar o crime</button>
+            <button class="primary" [disabled]="!pickMeans() || !pickClue()" (click)="confirmCrime()">Confirmar escolha</button>
           </section>
         } @else {
-          <p class="banner" data-testid="waiting-crime">Todos de olhos fechados: o Assassino está escolhendo o crime.</p>
+          <p class="banner" data-testid="waiting-crime">Aguardando o Assassino escolher o crime no celular.</p>
         }
       }
       @case ('investigation') {
@@ -150,8 +151,21 @@ export class PlayerGameComponent {
   target = signal<PlayerId | null>(null);
   accusing = signal(false);
   highlight = signal(false);
+  /** Já confirmou a escolha (real ou disfarce) nesta partida. */
+  picked = signal(false);
+  private phase = computed(() => this.view().phase);
 
-  /** v1 joga só com papéis: sem cartas no app. */
+  constructor() {
+    // Mudou a fase (ou começou outra partida): nada escolhido antes pode sobrar na tela.
+    effect(() => {
+      this.phase();
+      this.picked.set(false);
+      this.highlight.set(false);
+      this.closeAccuse();
+    });
+  }
+
+  /** false quando o anfitrião escolheu jogar com as cartas físicas (só papéis no app). */
   hasCards = computed(() => this.view().table.some((s) => !!s.hand));
   endLabel = computed(() => (this.hasCards() ? 'Encerrar: tempo esgotado' : 'Encerrar partida e mostrar papéis'));
   roleName = computed(() => ROLE_NAME[this.view().role]);
@@ -215,7 +229,8 @@ export class PlayerGameComponent {
   confirmCrime() {
     const m = this.pickMeans(), c = this.pickClue();
     if (!m || !c) return;
-    this.choose.emit({ meansId: m, clueId: c });
+    if (this.view().role === 'murderer') this.choose.emit({ meansId: m, clueId: c });
+    else this.picked.set(true);
     this.resetPicks();
   }
 

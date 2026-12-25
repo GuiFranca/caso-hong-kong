@@ -4,7 +4,7 @@ Sorteio secreto de papéis para o jogo de tabuleiro **Deception: Murder in Hong 
 
 - App web estático (Angular, standalone + signals), sem backend.
 - O celular do anfitrião é o "servidor": os jogadores se conectam a ele por WebRTC (PeerJS), entrando por código ou QR.
-- Na v1 o app sorteia só os papéis (Perito, Assassino, Cúmplice, Testemunha, Investigadores) e mostra a cada um o que o papel permite ver. As cartas de Meio e Pista, o crime e as acusações ficam na mesa física.
+- O app sorteia os papéis e distribui cartas de Meio e Pista (3, 4 ou 5 de cada por jogador), com baralho próprio. O anfitrião pode desligar as cartas e usar as físicas.
 
 No ar: https://caso-hong-kong.vercel.app/
 
@@ -20,7 +20,7 @@ npm start                       # http://localhost:4200
 ## Testes
 
 ```bash
-npm run test:core               # núcleo (sorteio, visões, acusação, sala): tipos + 49 testes
+npm run test:core               # núcleo (sorteio, visões, acusação, sala): tipos + 60 testes
 ```
 
 Partida completa com vários "celulares" (contextos separados do Chromium). O servidor público de sinalização

@@ -15,11 +15,9 @@ import { KEYS } from './storage';
 
 export const DECK = deckFromNames(baralho);
 
-/**
- * v1: o app sorteia só os papéis. Cartas de Meio e Pista, o crime e as acusações ficam na mesa física.
- * O núcleo continua sabendo distribuir cartas (withCards: true) para uma versão futura.
- */
-export const WITH_CARDS = false;
+/** Cartas de cada tipo por jogador que o anfitrião pode escolher, e o padrão das salas novas. */
+export const CARDS_PER_TYPE = [3, 4, 5] as const;
+const DEFAULT_CARDS = 5;
 
 /** Sem notícia de um jogador por este tempo, a conexão é considerada morta. */
 const PEER_TIMEOUT_MS = 20_000;
@@ -72,7 +70,8 @@ export class HostRoomService {
   create(hostName: string, hostPlays: boolean): void {
     this.stop();
     const host = { id: crypto.randomUUID(), name: hostName.trim() || 'Anfitrião' };
-    this.commit(createRoom(randomCode(), host, crypto.randomUUID(), hostPlays));
+    const room = createRoom(randomCode(), host, crypto.randomUUID(), hostPlays);
+    this.commit({ ...room, config: { ...room.config, withCards: true, cardsPerType: DEFAULT_CARDS } });
     this.listen(false);
   }
 
@@ -99,6 +98,13 @@ export class HostRoomService {
     this.apply((r) => setConfig(r, { ...r.config, useAccomplice, useWitness: useAccomplice && useWitness }));
   }
 
+  /** Cartas no app (n de cada tipo por jogador) ou null = cartas físicas, o app só sorteia papéis. */
+  setCards(n: number | null): void {
+    this.apply((r) =>
+      setConfig(r, { ...r.config, withCards: n !== null, cardsPerType: n ?? r.config.cardsPerType }),
+    );
+  }
+
   setHostPlays(plays: boolean): void {
     this.apply((r) => setHostPlays(r, plays));
   }
@@ -116,9 +122,8 @@ export class HostRoomService {
     this.apply((r) => {
       // Abaixo de 6 o Cúmplice e a Testemunha saem sozinhos, em vez de travar o sorteio.
       const n = r.lobby.filter((p) => r.connected.includes(p.id)).length;
-      const base: GameConfig = { ...r.config, withCards: WITH_CARDS };
       const cfg: GameConfig =
-        n < MIN_PLAYERS_FOR_ACCOMPLICE ? { ...base, useAccomplice: false, useWitness: false } : base;
+        n < MIN_PLAYERS_FOR_ACCOMPLICE ? { ...r.config, useAccomplice: false, useWitness: false } : r.config;
       return startGame({ ...r, config: cfg }, DECK, cryptoRng());
     });
   }

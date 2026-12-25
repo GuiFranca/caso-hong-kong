@@ -185,6 +185,8 @@ export function endWithoutSolve(state: GameState): GameState {
   if (state.phase === 'ended') throw new GameRuleError('wrong-phase', 'A partida já terminou.');
   // Só papéis: o resultado foi decidido na mesa; o app só encerra e revela os papéis.
   if (!usesCards(state.config)) return { ...state, phase: 'ended', winner: null, endReason: 'round-over' };
+  // Encerrada antes de haver crime: ninguém venceu.
+  if (state.phase === 'crime') return { ...state, phase: 'ended', winner: null, endReason: 'cancelled' };
   return { ...state, phase: 'ended', winner: 'murderer', endReason: 'time-up' };
 }
 

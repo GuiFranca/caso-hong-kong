@@ -9,6 +9,10 @@ Base de código: o núcleo TypeScript do `deception-app.zip` (28 testes). A etap
 
 Substituir o baralho de papéis e o sorteio das cartas na mesa. Cada pessoa usa o próprio celular. O celular do anfitrião sorteia e distribui; os outros recebem só o que podem ver. Não há backend: o app é estático e a comunicação é direta entre celulares (WebRTC).
 
+## Cartas no app (25/12)
+
+As cartas de Meio e Pista voltam ao app, por opção do anfitrião: 3, 4 ou 5 de cada tipo por jogador (padrão 5), ou cartas físicas (só papéis). O baralho do app (`cartas.json`) é próprio, não é a lista do jogo original. O crime escolhido só chega a Assassino, Cúmplice e Perito. Substitui o trecho abaixo onde ele diz `WITH_CARDS = false`.
+
 ## Mudança de escopo (12/12)
 
 **A v1 sorteia só os papéis.** As cartas de Meio e Pista, a escolha do crime pelo Assassino e as acusações continuam no jogo físico, na mesa. O app:
