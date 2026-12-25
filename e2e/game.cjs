@@ -117,7 +117,7 @@ async function fullGame(browser) {
 
   await host.getByTestId('opt-accomplice').check();
   await host.getByTestId('opt-witness').check();
-  await host.getByTestId('opt-cards').uncheck();
+  await host.getByTestId('cards-off').click();
   await shot(host, 'Lobby do anfitrião: QR, código, 6 conectados, Cúmplice e Testemunha ligados');
   await host.getByTestId('start').click();
 
@@ -241,7 +241,7 @@ async function observerGame(browser) {
   const names = Array.from({ length: 13 }, (_, i) => `G${i + 1}`);
   const players = await joinPlayers(browser, code, names);
   await expectVisible(host.getByTestId('ready-count').filter({ hasText: '13 conectados' }), 'Hub mostra 13 conectados (anfitrião fora da lista)');
-  await host.getByTestId('opt-cards').uncheck();
+  await host.getByTestId('cards-off').click();
   await host.getByTestId('start').click();
   await host.getByTestId('table').waitFor({ timeout: T });
   const roles = [];
@@ -336,6 +336,32 @@ async function cardsGame(browser) {
   for (const p of all) await p.getByTestId('hold-reveal').waitFor({ timeout: T });
   const again = await players[0].getByTestId('table').locator('.c').allTextContents();
   assert(again.length === 50 && again.join() !== cards.join(), 'Nova partida: cartas distribuídas de novo');
+
+  // Mesma sala: o anfitrião troca para "Sem cartas" e depois volta para "Com cartas".
+  const endNow = async () => {
+    if ((await peek(host)).role === 'Perito Forense') await host.getByTestId('end-time-up').click();
+    else await host.getByTestId('host-end').click();
+    await host.getByTestId('start-again').waitFor({ timeout: T });
+  };
+  for (const p of players) await p.getByTestId('hold-reveal').waitFor({ timeout: T });
+  // Na fase do crime, o anfitrião encerra pela tela "Eu", seja qual for o papel dele.
+  await expectVisible(host.getByTestId('host-end'), 'Anfitrião pode encerrar durante a escolha do crime');
+  await host.getByTestId('host-end').click();
+  await host.getByTestId('start-again').waitFor({ timeout: T });
+  await host.getByTestId('cards-off').click();
+  await host.getByTestId('cards-mode').scrollIntoViewIfNeeded();
+  await shot(host, 'Anfitrião escolhe "Sem cartas"');
+  await host.getByTestId('start-again').click();
+  for (const p of players) {
+    await expectVisible(p.getByTestId('hold-reveal'), `${nameOf.get(p)} recebeu papel na partida sem cartas`);
+    await p.locator('.c').first().waitFor({ state: 'detached', timeout: T });
+    assert((await p.locator('.c').count()) === 0 && (await p.getByTestId('choose-crime').count()) === 0, `${nameOf.get(p)}: sem cartas nem escolha de crime`);
+  }
+  await endNow();
+  await host.getByTestId('cards-on').click();
+  await host.getByTestId('start-again').click();
+  await expectVisible(players[0].locator('.c').first(), 'De volta para "Com cartas" na mesma sala');
+  assert((await players[0].locator('.c.means').count()) === 25, 'Continua com 5 cartas de cada tipo');
   for (const p of all) await p.context().close();
 }
 
@@ -344,9 +370,9 @@ async function cardsGame(browser) {
   const browser = await chromium.launch();
   result.browser = `Chromium ${browser.version()}`;
   try {
-    await fullGame(browser);
-    await observerGame(browser);
-    await cardsGame(browser);
+    if (!process.env.ONLY || process.env.ONLY === 'fullGame') await fullGame(browser);
+    if (!process.env.ONLY || process.env.ONLY === 'observerGame') await observerGame(browser);
+    if (!process.env.ONLY || process.env.ONLY === 'cardsGame') await cardsGame(browser);
     result.ok = true;
     console.log('OK: todos os cenários passaram');
   } catch (e) {

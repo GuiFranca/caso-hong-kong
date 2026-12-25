@@ -57,7 +57,7 @@ const STATUS_TEXT = {
             </section>
             <app-table [seats]="t.table" [accusations]="t.accusations" />
           }
-          @if (!(tab() === 'me' && hostIsForensic())) {
+          @if (!(tab() === 'me' && forensicCanEnd())) {
             <section class="card host-controls">
               <p class="muted small">Controles do anfitrião</p>
               <button class="danger" (click)="endGame()" data-testid="host-end">Encerrar partida e mostrar papéis</button>
@@ -104,6 +104,25 @@ const STATUS_TEXT = {
             </ul>
           </section>
 
+          <section class="card" data-testid="cards-mode">
+            <h2>Armas e evidências</h2>
+            <div class="modes" role="group" aria-label="Armas e evidências">
+              <button [class.primary]="withCards()" [attr.aria-pressed]="withCards()" (click)="svc.setCards(room.config.cardsPerType ?? 5)" data-testid="cards-on">Com cartas</button>
+              <button [class.primary]="!withCards()" [attr.aria-pressed]="!withCards()" (click)="svc.setCards(null)" data-testid="cards-off">Sem cartas</button>
+            </div>
+            @if (withCards()) {
+              <p class="muted small">O app distribui as cartas, e o Assassino escolhe o crime no celular.</p>
+              <div class="row" data-testid="cards-per-type">
+                <span class="grow small muted">Cartas de cada tipo por jogador</span>
+                @for (n of cardOptions; track n) {
+                  <button class="small" [class.primary]="room.config.cardsPerType === n" [attr.aria-pressed]="room.config.cardsPerType === n" (click)="svc.setCards(n)">{{ n }}</button>
+                }
+              </div>
+            } @else {
+              <p class="muted small">O app sorteia só os papéis. Use as cartas físicas do jogo.</p>
+            }
+          </section>
+
           <section class="card">
             <h2>Opções</h2>
             <label class="switch"><input type="checkbox" [checked]="room.hostPlays" (change)="svc.setHostPlays(!room.hostPlays)" data-testid="host-plays" />
@@ -114,18 +133,6 @@ const STATUS_TEXT = {
             <label class="switch"><input type="checkbox" [checked]="room.config.useWitness" [disabled]="!svc.canUseAccomplice() || !room.config.useAccomplice"
               (change)="svc.setOptions(room.config.useAccomplice, !room.config.useWitness)" data-testid="opt-witness" />
               <span>Testemunha</span></label>
-            <label class="switch"><input type="checkbox" [checked]="withCards()" (change)="svc.setCards(withCards() ? null : 5)" data-testid="opt-cards" />
-              <span>Cartas de Meio e Pista no app</span></label>
-            @if (withCards()) {
-              <div class="row" data-testid="cards-per-type">
-                <span class="grow small muted">Cartas de cada tipo por jogador</span>
-                @for (n of cardOptions; track n) {
-                  <button class="small" [class.primary]="room.config.cardsPerType === n" [attr.aria-pressed]="room.config.cardsPerType === n" (click)="svc.setCards(n)">{{ n }}</button>
-                }
-              </div>
-            } @else {
-              <p class="muted small">Use as cartas físicas: o app sorteia só os papéis.</p>
-            }
             @if (!svc.canUseAccomplice()) { <p class="muted small">Cúmplice e Testemunha a partir de 6 jogadores.</p> }
           </section>
 
@@ -147,6 +154,7 @@ const STATUS_TEXT = {
     .code-sm{font-family:ui-monospace,Menlo,monospace;font-size:1.4rem;font-weight:800;letter-spacing:.15em}
     .invite{align-items:center}
     .host-controls{gap:6px}
+    .modes{display:grid;grid-template-columns:1fr 1fr;gap:8px}
     .players{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:4px}
     .players li{min-height:40px}
     .big{min-height:56px;font-size:1.1rem}
@@ -198,8 +206,11 @@ export class HostPage implements OnInit, OnDestroy {
     if (this.svc.running()) e.preventDefault();
   }
 
-  /** O anfitrião é o Perito? (aí o botão de encerrar já está na tela "Eu"). */
-  hostIsForensic = computed(() => this.svc.myView()?.role === 'forensic');
+  /** O Perito já tem o botão de encerrar na tela "Eu", mas só na investigação. */
+  forensicCanEnd = computed(() => {
+    const v = this.svc.myView();
+    return v?.role === 'forensic' && v.phase === 'investigation';
+  });
   /** Quem estava na sala mas está desconectado e ficaria fora da nova partida. */
   missing = computed(() => {
     const r = this.svc.room();
