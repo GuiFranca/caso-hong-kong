@@ -230,7 +230,15 @@ async function fullGame(browser) {
   for (const p of all) r3.push((await peek(p)).role);
   assert(r3.filter((r) => r === 'Perito Forense').length === 1 && r3.filter((r) => r === 'Assassino').length === 1,
     'Partida 3 sorteada com as mesmas 6 pessoas');
-  await expectVisible(host.getByTestId('ready-count').or(host.getByTestId('tab-me')), 'Sala continua a mesma');
+  const holder = (list) => nameOf.get(all[list.indexOf('Perito Forense')]);
+  const peritos = [nameOf.get(forensic), holder(r2), holder(r3)];
+  assert(new Set(peritos).size === 3, `Perito não repetiu em 3 partidas: ${peritos.join(', ')}`);
+  await host.getByTestId('tab-table').click();
+  await host.getByTestId('host-end').click();
+  await expectVisible(host.getByTestId('past-forensics').getByText(peritos.join(', ')), 'Anfitrião vê quem já foi Perito');
+  await host.getByTestId('past-forensics').scrollIntoViewIfNeeded();
+  await shot(host, 'Rodízio do Perito: quem já foi e a opção de desligar');
+  await expectVisible(host.getByTestId('ready-count'), 'Sala continua a mesma');
 
   for (const p of all) await p.context().close();
 }

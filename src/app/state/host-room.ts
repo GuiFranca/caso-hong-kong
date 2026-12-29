@@ -105,6 +105,10 @@ export class HostRoomService {
     );
   }
 
+  setRotateForensic(on: boolean): void {
+    this.apply((r) => setConfig(r, { ...r.config, rotateForensic: on }));
+  }
+
   setHostPlays(plays: boolean): void {
     this.apply((r) => setHostPlays(r, plays));
   }

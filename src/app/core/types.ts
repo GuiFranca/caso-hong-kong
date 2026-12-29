@@ -30,6 +30,8 @@ export interface LobbyPlayer {
 export interface GameConfig {
   /** Se definido, esse jogador é o Perito; senão, o Perito é sorteado. */
   forensicId?: PlayerId;
+  /** Ninguém repete como Perito até todos terem sido. Ligado, a não ser que seja false. */
+  rotateForensic?: boolean;
   useAccomplice: boolean;
   useWitness: boolean;
   /** Cartas de cada tipo por jogador. Manual: 4. */

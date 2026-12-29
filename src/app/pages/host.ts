@@ -133,6 +133,11 @@ const STATUS_TEXT = {
             <label class="switch"><input type="checkbox" [checked]="room.config.useWitness" [disabled]="!svc.canUseAccomplice() || !room.config.useAccomplice"
               (change)="svc.setOptions(room.config.useAccomplice, !room.config.useWitness)" data-testid="opt-witness" />
               <span>Testemunha</span></label>
+            <label class="switch"><input type="checkbox" [checked]="rotates()" (change)="svc.setRotateForensic(!rotates())" data-testid="opt-rotate" />
+              <span>Não repetir o Perito até todos terem sido</span></label>
+            @if (rotates() && pastForensics().length) {
+              <p class="muted small" data-testid="past-forensics">Já foram Perito: {{ pastForensics().join(', ') }}.</p>
+            }
             @if (!svc.canUseAccomplice()) { <p class="muted small">Cúmplice e Testemunha a partir de 6 jogadores.</p> }
           </section>
 
@@ -169,6 +174,12 @@ export class HostPage implements OnInit, OnDestroy {
   private awake = new ScreenAwake();
   tab = signal<'me' | 'table'>('me');
   shareLabel = signal('Compartilhar convite');
+  rotates = computed(() => this.svc.room()?.config.rotateForensic !== false);
+  /** Nomes de quem já foi Perito no rodízio e continua na sala. */
+  pastForensics = computed(() => {
+    const r = this.svc.room();
+    return r ? r.pastForensics.flatMap((id) => r.lobby.find((p) => p.id === id)?.name ?? []) : [];
+  });
   cardOptions = CARDS_PER_TYPE;
   withCards = computed(() => this.svc.room()?.config.withCards !== false);
   url = computed(() => joinUrl(this.svc.code()));

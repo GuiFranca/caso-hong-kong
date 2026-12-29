@@ -4,8 +4,8 @@
  */
 import { Deck, GameConfig, GameState, LobbyPlayer, PlayerId } from './types';
 import { ClientMessage, HostMessage, LobbyEntry, PROTOCOL_VERSION } from './protocol';
-import { accuse, chooseSolution, drawGame, endWithoutSolve, GameRuleError, guessWitness, viewFor } from './game';
-import { Rng } from './rng';
+import { accuse, chooseSolution, drawGame, endWithoutSolve, GameRuleError, guessWitness, playerWithRole, viewFor } from './game';
+import { Rng, shuffle } from './rng';
 
 export interface Outgoing {
   to: PlayerId | 'all';
@@ -27,6 +27,8 @@ export interface RoomState {
   connected: PlayerId[];
   config: GameConfig;
   game: GameState | null;
+  /** Quem já foi Perito no rodízio atual, na ordem. */
+  pastForensics: PlayerId[];
 }
 
 export function createRoom(roomCode: string, host: LobbyPlayer, hostToken: string, hostPlays = true): RoomState {
@@ -41,6 +43,7 @@ export function createRoom(roomCode: string, host: LobbyPlayer, hostToken: strin
     connected: hostPlays ? [host.id] : [],
     config: { useAccomplice: false, useWitness: false },
     game: null,
+    pastForensics: [],
   };
 }
 
@@ -171,11 +174,29 @@ export function hostEndGame(room: RoomState): { room: RoomState; out: Outgoing[]
   return { room: next, out: viewsForAll(next) };
 }
 
+/**
+ * Quem pode ser o próximo Perito. Só repete depois que todos os presentes já foram;
+ * aí o rodízio recomeça, sem a mesma pessoa duas vezes seguidas.
+ */
+export function forensicCandidates(present: PlayerId[], past: PlayerId[]): { ids: PlayerId[]; restarted: boolean } {
+  const fresh = present.filter(id => !past.includes(id));
+  if (fresh.length) return { ids: fresh, restarted: false };
+  return { ids: present.filter(id => id !== past.at(-1)), restarted: true };
+}
+
 /** Só o host chama. Joga com quem está conectado agora. */
 export function startGame(room: RoomState, deck: Deck, rng: Rng): { room: RoomState; out: Outgoing[] } {
   const players = room.lobby.filter(p => room.connected.includes(p.id));
-  const game = drawGame(players, room.config, deck, rng);
-  const next = { ...room, game };
+  let config = room.config;
+  let past = room.pastForensics;
+  if (config.rotateForensic !== false && !config.forensicId && players.length) {
+    const c = forensicCandidates(players.map(p => p.id), past);
+    config = { ...config, forensicId: shuffle(c.ids, rng)[0] };
+    if (c.restarted) past = [];
+  }
+  const game = drawGame(players, config, deck, rng);
+  const forensic = playerWithRole(game, 'forensic')!;
+  const next = { ...room, game, pastForensics: [...past.filter(id => id !== forensic), forensic] };
   return { room: next, out: viewsForAll(next) };
 }
 
@@ -245,7 +266,10 @@ export function restoreRoom(raw: string | null, maxAgeMs = 6 * 60 * 60 * 1000): 
     const hostPlays = r.hostPlays ?? true;
     const host = r.host ?? r.lobby.find(p => p.id === r.hostId) ?? { id: r.hostId, name: 'Anfitrião' };
     const hostToken = r.hostToken ?? Object.keys(r.tokens).find(t => r.tokens[t] === r.hostId) ?? '';
-    return { ...r, host, hostToken, hostPlays, connected: hostPlays ? [r.hostId] : [] };
+    // Salas salvas antes do rodízio: conta ao menos o Perito da última partida.
+    const last = r.game ? playerWithRole(r.game, 'forensic') : undefined;
+    const pastForensics = r.pastForensics ?? (last ? [last] : []);
+    return { ...r, host, hostToken, hostPlays, pastForensics, connected: hostPlays ? [r.hostId] : [] };
   } catch {
     return null;
   }
